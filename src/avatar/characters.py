@@ -1,0 +1,71 @@
+import hashlib
+import json
+from dataclasses import dataclass
+from functools import cached_property
+from pathlib import Path
+
+from PySide6.QtCore import QRect
+from PySide6.QtGui import QPixmap
+
+
+@dataclass(frozen=True)
+class Frame:
+    image: QPixmap
+    pivot: tuple[int, int]
+
+
+@dataclass(frozen=True)
+class Form:
+    level: int
+    name: str
+    image: QPixmap
+    pivot: tuple[int, int]
+    motion: tuple[Path, dict] | None = None
+    gestures: tuple[Path, dict] | None = None
+
+    @cached_property
+    def poses(self):
+        frames = {}
+        for source in (self.motion, self.gestures):
+            if source is None:
+                continue
+            path, placements = source
+            atlas = QPixmap(str(path))
+            if atlas.isNull() or not atlas.hasAlphaChannel():
+                continue
+            for name, placement in placements.items():
+                rect = QRect(*placement["rect"])
+                if rect.isValid() and atlas.rect().contains(rect):
+                    frames[name] = Frame(atlas.copy(rect), tuple(placement["pivot"]))
+        return frames
+
+
+class CharacterRegistry:
+    def __init__(self, directory: Path):
+        manifest = json.loads((directory / "character.json").read_text(encoding="utf-8"))
+        motion_dir = directory / "motion"
+        motion_file = motion_dir / "manifest.json"
+        motion_levels = json.loads(motion_file.read_text(encoding="utf-8"))["levels"] if motion_file.is_file() else {}
+        gesture_dir = directory / "gestures"
+        gesture_file = gesture_dir / "manifest.json"
+        gesture_levels = json.loads(gesture_file.read_text(encoding="utf-8"))["levels"] if gesture_file.is_file() else {}
+        self.reference_height = manifest["reference_height"]
+        self.name = manifest["name"]
+        self.forms = {}
+        for entry in manifest["levels"]:
+            image = directory / entry["image"]
+            pixmap = QPixmap(str(image))
+            if pixmap.isNull():
+                raise ValueError(f'无法读取角色素材 {entry["image"]}')
+            fingerprint = hashlib.sha256(image.read_bytes()).hexdigest()
+            sources = []
+            for folder, levels in ((motion_dir, motion_levels), (gesture_dir, gesture_levels)):
+                spec = levels.get(str(entry["level"]))
+                source = (folder / spec["image"], spec["poses"]) if spec and spec["source_sha256"] == fingerprint else None
+                sources.append(source)
+            self.forms[entry["level"]] = Form(entry["level"], entry["name"], pixmap, tuple(entry["pivot"]), *sources)
+        if set(self.forms) != set(range(1, 7)) or self.reference_height <= 0:
+            raise ValueError("角色配置需要六个等级和有效的参考高度")
+
+    def __getitem__(self, level):
+        return self.forms[level]

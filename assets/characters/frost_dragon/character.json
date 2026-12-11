@@ -1,0 +1,60 @@
+{
+  "name": "银霜龙族",
+  "reference_height": 724,
+  "levels": [
+    {
+      "level": 1,
+      "name": "萌芽",
+      "image": "level-01.png",
+      "pivot": [
+        120,
+        323
+      ]
+    },
+    {
+      "level": 2,
+      "name": "初识",
+      "image": "level-02.png",
+      "pivot": [
+        139,
+        396
+      ]
+    },
+    {
+      "level": 3,
+      "name": "凝思",
+      "image": "level-03.png",
+      "pivot": [
+        145,
+        453
+      ]
+    },
+    {
+      "level": 4,
+      "name": "觉醒",
+      "image": "level-04.png",
+      "pivot": [
+        179,
+        513
+      ]
+    },
+    {
+      "level": 5,
+      "name": "超越",
+      "image": "level-05.png",
+      "pivot": [
+        235,
+        616
+      ]
+    },
+    {
+      "level": 6,
+      "name": "神谕",
+      "image": "level-06.png",
+      "pivot": [
+        282,
+        655
+      ]
+    }
+  ]
+}

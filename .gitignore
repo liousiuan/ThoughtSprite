@@ -1,0 +1,8 @@
+/.venv/
+/build/
+/dist/
+*.spec
+!/ThoughtSpriteDesktop.spec
+__pycache__/
+.pytest_cache/
+*.pyc
