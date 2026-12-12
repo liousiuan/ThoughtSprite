@@ -36,6 +36,16 @@ ThoughtSprite 是一个 Windows 桌面精灵。角色默认常驻桌面并置顶
 
 ![精灵旁的工作已结束提醒，提示点击查看对应对话](docs/screenshots/codex-completion.png)
 
+### 六种等级的动作预览
+
+| Lv.1 萌芽 · 挥手 | Lv.2 初识 · 跳跃 |
+| --- | --- |
+| ![Lv.1 萌芽笑着挥手](docs/screenshots/lv1-wave.png) | ![Lv.2 初识腾空屈膝](docs/screenshots/lv2-jump.png) |
+| **Lv.3 凝思 · 托腮思考** | **Lv.4 觉醒 · 转圈** |
+| ![Lv.3 凝思托腮思考](docs/screenshots/lv3-think.png) | ![Lv.4 觉醒转身露出背面](docs/screenshots/lv4-spin.png) |
+| **Lv.5 超越 · 鞠躬** | **Lv.6 神谕 · 星翼觉醒** |
+| ![Lv.5 超越低头鞠躬](docs/screenshots/lv5-bow.png) | ![Lv.6 神谕展开星翼升空](docs/screenshots/lv6-ascend.png) |
+
 ## 角色动作和等级标签
 
 精灵右键菜单可直接播放挥手、庆祝和托腮思考。精灵会根据 Codex Desktop 的本地任务状态播放思考动作，最小化窗口后仍会继续跟踪。悬停在角色身上会在旁边列出每项任务的标题和 Codex 最近发布的进度消息。可滚动列表，点击任一任务跳到对应的对话。多个任务结束或中断后，提醒按顺序弹出，每条显示约 7 秒。点击提醒会打开对应对话并进入下一条提醒。 [Codex 桌面对话链接](https://learn.chatgpt.com/docs/app/commands#chats)
