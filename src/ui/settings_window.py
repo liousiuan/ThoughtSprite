@@ -8,6 +8,7 @@ from PySide6.QtWidgets import (
 )
 
 from src.adapters.uia_rules import safe_id
+from src.avatar.characters import CHARACTER_OPTIONS
 from src.avatar.stage import AvatarStage
 
 
@@ -138,6 +139,15 @@ class SettingsWindow(QMainWindow):
         self.add_check(layout, "登录 Windows 后自动启动", "startup", self.startup)
 
     def appearance(self, layout):
+        characters = QComboBox()
+        characters.setAccessibleName("角色形象")
+        for key, name in CHARACTER_OPTIONS.items():
+            characters.addItem(name, key)
+        characters.setCurrentIndex(characters.findData(self.settings["character"]))
+        characters.currentIndexChanged.connect(lambda _index: self.controller.select_character(characters.currentData()))
+        self.controls["character"] = characters
+        layout.addWidget(label("角色形象", "Section"))
+        layout.addWidget(characters)
         self.add_slider(layout, "角色高度", "size", 150, 620, " px")
         self.add_slider(layout, "透明度", "opacity", 20, 100)
         combo = QComboBox()
@@ -198,22 +208,28 @@ class SettingsWindow(QMainWindow):
         thumbnails.setSpacing(3)
         self.forms = QButtonGroup(self, exclusive=True)
         for level in range(1, 7):
-            form = self.registry[level]
-            icon = QIcon(form.image)
             tile = QPushButton(checkable=True)
-            tile.setIcon(icon)
             tile.setIconSize(QSize(31, 36))
             tile.setFixedSize(36, 43)
             tile.setStyleSheet("padding: 1px;")
-            tile.setAccessibleName(form.name)
-            tile.setToolTip(f"Lv.{level} {form.name}")
             self.forms.addButton(tile, level)
             thumbnails.addWidget(tile)
         self.forms.idClicked.connect(slider.setValue)
-        self.forms.button(1).setChecked(True)
+        self.set_registry(self.registry)
         layout.addLayout(thumbnails)
         layout.addWidget(button("将预览设为手动形态", lambda: self.controller.manual(slider.value()), "Primary"))
         return container
+
+    def set_registry(self, registry):
+        self.registry = registry
+        self.preview_stage.set_registry(registry)
+        for level in range(1, 7):
+            form = registry[level]
+            tile = self.forms.button(level)
+            tile.setIcon(QIcon(form.image))
+            tile.setAccessibleName(form.name)
+            tile.setToolTip(f"Lv.{level} {form.name}")
+        self.set_preview(self.preview_stage.level)
 
     def set_preview(self, level):
         self.forms.button(level).setChecked(True)

@@ -2,13 +2,13 @@
 
 ThoughtSprite 是一个 Windows 桌面精灵。角色默认常驻桌面并置顶，只要 ThoughtSprite 仍在运行，退出 ChatGPT 或 Codex 后也可以继续互动。
 
-- **六种角色形态**。可手动切换，也可跟随 ChatGPT 或 Codex 的推理档位。
+- **五种桌面形象**。默认是 ChatGPT，也可选择 Claude、Grok、DeepSeek 和 Gemini。每种形象都有六个等级。
 - **Codex 任务提示**。精灵会在工作时思考，悬停可查看各任务的最新进度，点击任务或结束提醒可跳转到对应对话。
 - **桌面互动**。角色可以拖拽，支持点击动作、长按「星翼觉醒」和经确认后将桌面文件移入回收站。
 
 ## 运行 Windows 发行版
 
-**[下载 ThoughtSprite 0.7.8（Windows x64 ZIP）](https://github.com/liousiuan/ThoughtSprite/releases/download/v0.7.8/ThoughtSpriteDesktop-0.7.8-windows-x64.zip)** · [查看发布说明](https://github.com/liousiuan/ThoughtSprite/releases/tag/v0.7.8)
+**[下载 ThoughtSprite 0.8.1（Windows x64 ZIP）](https://github.com/liousiuan/ThoughtSprite/releases/download/v0.8.1/ThoughtSpriteDesktop-0.8.1-windows-x64.zip)** · [查看发布说明](https://github.com/liousiuan/ThoughtSprite/releases/tag/v0.8.1)
 
 升级前先从系统托盘退出旧版 ThoughtSprite。解压下载的 ZIP，双击其中的 `ThoughtSpriteDesktop.exe`。请保留同目录下的 `_internal`。发行版包含运行时，机器上可以没有 Python。
 
@@ -19,6 +19,24 @@ ThoughtSprite 是一个 Windows 桌面精灵。角色默认常驻桌面并置顶
 5. 如需追踪档位，从托盘打开 **诊断**，点 **启用并重新识别思考档位**。回到 ChatGPT 切换两个档位，检查角色是否改变，以及诊断是否显示 **自动识别 · UI Automation**。
 
 如需随 ChatGPT 启动，打开托盘 **打开设置 → 通用**，勾选 **随 ChatGPT 启动**。Windows 登录后，后台助手会等待官方 ChatGPT 桌面窗口出现，再启动桌面精灵。若本次已手动从托盘退出精灵，助手等到下一次 ChatGPT 桌面会话才再启动。
+
+## 角色形象
+
+1. 在 **设置 → 外观 → 角色形象** 中选择，或右键点 ThoughtSprite 托盘图标，再打开 **角色形象** 菜单。选择会立即生效并自动保存。
+2. **角色形象** 决定人物，**切换角色形态** 用于手动锁定人物的等级。想让人物继续按 ChatGPT 或 Codex 的档位进化，请保持 **自动跟随模式**。
+3. 右键点精灵可播放动作。左键轻点轮换跳跃、转圈和鞠躬，长按约 0.8 秒触发星翼觉醒。Claude、Grok、DeepSeek 和 Gemini 的每个等级都拥有专属的挥手、跳跃、托腮思考、转圈、鞠躬和星翼觉醒动作图。
+
+### 新形象图集
+
+| Claude | Grok |
+| --- | --- |
+| [![Claude 的六级形态](assets/concepts/ai-characters/claude-levels.png)](assets/concepts/ai-characters/claude-levels.png) | [![Grok 的六级形态](assets/concepts/ai-characters/grok-levels.png)](assets/concepts/ai-characters/grok-levels.png) |
+| [Lv.4 六种动作](assets/concepts/ai-characters/claude-actions.png) | [Lv.4 六种动作](assets/concepts/ai-characters/grok-actions.png) |
+| **DeepSeek** | **Gemini** |
+| [![DeepSeek 的六级形态](assets/concepts/ai-characters/deepseek-levels.png)](assets/concepts/ai-characters/deepseek-levels.png) | [![Gemini 的六级形态](assets/concepts/ai-characters/gemini-levels.png)](assets/concepts/ai-characters/gemini-levels.png) |
+| [Lv.4 六种动作](assets/concepts/ai-characters/deepseek-actions.png) | [Lv.4 六种动作](assets/concepts/ai-characters/gemini-actions.png) |
+
+其余等级的动作图按角色与等级命名，见 [全等级动作图目录](assets/concepts/ai-characters/level-actions)。
 
 ## 实机截图
 
@@ -107,7 +125,7 @@ py -3.12 -m venv .venv
 
 构建输出为 `dist/ThoughtSpriteDesktop/`。工作区提供的是附件 PNG，原件保存在 `assets/original/reference.png`。运行 `scripts/process_characters.py` 可重新裁切、抠图并生成预览。素材配置是 `assets/characters/frost_dragon/character.json`。在发行目录，可把完整素材目录放到 EXE 旁的 `assets/characters/frost_dragon/` 覆盖内置素材。
 
-- [六形态预览](assets/previews/six-forms.png)
+- [默认 ChatGPT 的六形态预览](assets/previews/six-forms.png)
 - [动作图集与生成提示](docs/MOTION_ART.md)
 - [架构](docs/ARCHITECTURE.md)
 - [UI Automation 诊断与实机验证](docs/UIA_ADAPTER.md)

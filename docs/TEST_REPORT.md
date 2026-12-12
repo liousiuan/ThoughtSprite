@@ -2,6 +2,15 @@
 
 环境为 Windows 10 22H2 x64（19045）、Python 3.12.16、PySide6 Essentials 6.12.1、comtypes 1.5.0、PyInstaller 6.22.3。
 
+## 0.8.1 验证结果
+
+- Windows 回归测试共通过 61 项。
+- Qt 实际渲染核对了 Claude、Grok、DeepSeek 和 Gemini 的 144 个动作与等级组合。每次均命中对应等级的独立姿态图。
+- 官方 Codex 桌面端的只读 UI Automation 检查识别到 GPT-6.2 Sol 的当前档位，实际映射为 Lv.4。
+- Windows x64 发行 ZIP 通过完整性检查。解压后的 EXE 分别使用 ChatGPT 默认配置和 DeepSeek 已保存配置通过启动自检。
+
+下面的表格保留前期版本的专项测试记录。
+
 | 项目 | 结果 |
 |---|---|
 | `pytest -q -p no:cacheprovider` | 54 项通过 |

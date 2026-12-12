@@ -11,7 +11,6 @@ class ShowcaseWindow(QMainWindow):
         self.registry = controller.registry
         self.settings = controller.settings
         self.current = None
-        self.setWindowTitle("ThoughtSprite Desktop · 银霜龙族")
         self.resize(800, 720)
         self.setMinimumSize(520, 490)
         root = QWidget(objectName="Panel")
@@ -20,7 +19,8 @@ class ShowcaseWindow(QMainWindow):
         layout.setContentsMargins(24, 20, 24, 18)
         layout.setSpacing(12)
         header = QHBoxLayout()
-        header.addWidget(label(self.registry.name, "Title"))
+        self.character_name = label(self.registry.name, "Title")
+        header.addWidget(self.character_name)
         header.addStretch()
         self.modes = QButtonGroup(self, exclusive=True)
         for i, name in enumerate(("自动跟随", "手动预览")):
@@ -50,15 +50,27 @@ class ShowcaseWindow(QMainWindow):
         self.slider.valueChanged.connect(self.show_level)
         controls.addWidget(self.slider)
         levels = QHBoxLayout()
+        self.level_names = {}
         for level in range(1, 7):
             if level > 1:
                 levels.addStretch()
             name = label(self.registry[level].name)
             name.setAlignment(Qt.AlignmentFlag.AlignCenter)
             levels.addWidget(name)
+            self.level_names[level] = name
         controls.addLayout(levels)
         layout.addWidget(footer)
+        self.set_registry(self.registry)
         self.settings.changed.connect(lambda _: self.stage.refresh_animation())
+
+    def set_registry(self, registry):
+        self.registry = registry
+        self.stage.set_registry(registry)
+        self.setWindowTitle(f"ThoughtSprite Desktop · {registry.name}")
+        self.character_name.setText(registry.name)
+        for level, widget in self.level_names.items():
+            widget.setText(registry[level].name)
+        self.show_level(self.stage.level)
 
     def change_mode(self, mode):
         self.slider.setEnabled(mode == 1)

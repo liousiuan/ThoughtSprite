@@ -180,7 +180,7 @@ class CodexWorkPanel(QObject):
         screen = overlay.app.screenAt(anchor.center()) or overlay.screen()
         area = screen.availableGeometry()
         anchor = anchor.adjusted(-4, -8, 4, 8)
-        layout = overlay.geometry(), area
+        layout = overlay.geometry(), area, overlay.stage.registry, overlay.stage.level
         if self.notice:
             self.hide_progress()
             if now >= self.next_notice_at and layout != self.notice_layout:

@@ -7,6 +7,7 @@ from PIL import Image
 
 from src.adapters.vision_detector import VisionDetector
 from src.adapters.window_detector import TargetWindow
+from src.avatar.characters import CHARACTER_OPTIONS, DEFAULT_CHARACTER
 from src.ui.overlay_window import bounded_layout
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -39,6 +40,41 @@ def test_asset_manifest_aligns_the_six_growing_forms():
             assert 0 < x < image.width and y <= image.height + 5
             heights.append(image.height)
     assert len(heights) == 6 and heights == sorted(heights)
+
+
+def test_variant_assets_have_transparent_forms_and_registered_action_art():
+    for key, name in CHARACTER_OPTIONS.items():
+        if key == DEFAULT_CHARACTER:
+            continue
+        directory = ROOT / "assets/characters" / key
+        manifest = json.loads((directory / "character.json").read_text(encoding="utf-8"))
+        assert manifest["name"] == name
+        assert [entry["level"] for entry in manifest["levels"]] == list(range(1, 7))
+        assert [entry["pivot"][1] for entry in manifest["levels"]] == sorted(
+            {entry["pivot"][1] for entry in manifest["levels"]})
+        for entry in manifest["levels"]:
+            with Image.open(directory / entry["image"]) as image:
+                assert image.mode == "RGBA" and image.getchannel("A").getextrema() == (0, 255)
+                x, y = entry["pivot"]
+                assert 0 < x < image.width <= manifest["reference_width"] and 0 < y < image.height
+        gestures = directory / "gestures"
+        entries = json.loads((gestures / "manifest.json").read_text(encoding="utf-8"))["levels"]
+        keys = ("wave", "jump-tuck", "think", "turn-back", "bow", "wings-open")
+        assert set(entries) == set("123456")
+        frames = set()
+        for form in manifest["levels"]:
+            source = directory / form["image"]
+            entry = entries[str(form["level"])]
+            assert hashlib.sha256(source.read_bytes()).hexdigest() == entry["source_sha256"]
+            with Image.open(gestures / entry["image"]) as atlas:
+                for pose in keys:
+                    x, y, w, h = entry["poses"][pose]["rect"]
+                    assert 0 <= x < x + w <= atlas.width and 0 <= y < y + h <= atlas.height
+                    frame = atlas.crop((x, y, x + w, y + h))
+                    lower, upper = frame.getchannel("A").getextrema()
+                    assert frame.mode == "RGBA" and lower == 0 and upper >= 245
+                    frames.add(hashlib.sha256(frame.tobytes()).digest())
+        assert len(frames) == 6 * len(keys)
 
 
 def test_every_form_has_nine_distinct_transparent_motion_frames():

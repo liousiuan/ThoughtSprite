@@ -8,6 +8,16 @@ from PySide6.QtCore import QRect
 from PySide6.QtGui import QPixmap
 
 
+DEFAULT_CHARACTER = "chatgpt"
+CHARACTER_OPTIONS = {
+    DEFAULT_CHARACTER: "ChatGPT",
+    "claude": "Claude",
+    "grok": "Grok",
+    "deepseek": "DeepSeek",
+    "gemini": "Gemini",
+}
+
+
 @dataclass(frozen=True)
 class Frame:
     image: QPixmap
@@ -50,6 +60,7 @@ class CharacterRegistry:
         gesture_file = gesture_dir / "manifest.json"
         gesture_levels = json.loads(gesture_file.read_text(encoding="utf-8"))["levels"] if gesture_file.is_file() else {}
         self.reference_height = manifest["reference_height"]
+        self.reference_width = manifest.get("reference_width", 560)
         self.name = manifest["name"]
         self.forms = {}
         for entry in manifest["levels"]:
@@ -64,8 +75,8 @@ class CharacterRegistry:
                 source = (folder / spec["image"], spec["poses"]) if spec and spec["source_sha256"] == fingerprint else None
                 sources.append(source)
             self.forms[entry["level"]] = Form(entry["level"], entry["name"], pixmap, tuple(entry["pivot"]), *sources)
-        if set(self.forms) != set(range(1, 7)) or self.reference_height <= 0:
-            raise ValueError("角色配置需要六个等级和有效的参考高度")
+        if set(self.forms) != set(range(1, 7)) or min(self.reference_height, self.reference_width) <= 0:
+            raise ValueError("角色配置需要六个等级和有效的参考尺寸")
 
     def __getitem__(self, level):
         return self.forms[level]

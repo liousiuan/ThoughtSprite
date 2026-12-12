@@ -98,6 +98,13 @@ class AvatarStage(QWidget):
             self.previous.clear()
             self.progress = 1.0
 
+    def set_registry(self, registry):
+        if self.registry is not registry:
+            self.transition.stop()
+            self.previous.clear()
+            self.registry = registry
+            self.progress = 1.0
+
     def update_ambient(self):
         ambient = not self.settings["low_power"] and (
             self.thinking or self.settings["idle"] or (self.sky and self.settings["particles"]))
@@ -233,7 +240,8 @@ class AvatarStage(QWidget):
         return QPointF(self.width() / 2, self.height() * (0.84 if self.sky else 0.865))
 
     def sprite_scale(self):
-        return min(self.height() * (.81 if self.sky else .83) / self.registry.reference_height, self.width() / 560)
+        return min(self.height() * (.81 if self.sky else .83) / self.registry.reference_height,
+                   self.width() / self.registry.reference_width)
 
     def flight_art_top(self):
         # The open pose uses the standing baseline. Estimate its top before
@@ -277,7 +285,7 @@ class AvatarStage(QWidget):
                 top = anchor.y() - baseline * factor - (lift * self.height()) - hover
                 rect = QRectF(anchor.x() - frame.pivot[0] * factor, top, frame.image.width() * factor, frame.image.height() * factor)
                 image = frame.image
-                if self._awakening is not None and frame is not form:
+                if self._awakening is not None and frame is not form and form.motion is not None:
                     image = posed_wings(level, image, key, self._awakening)
                     if key == "wings-open" and self._awakening.phase in ("ascending", "optimizing"):
                         image = airborne_art(level, image, self._awakening)

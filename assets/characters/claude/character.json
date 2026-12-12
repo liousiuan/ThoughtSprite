@@ -1,0 +1,61 @@
+{
+  "name": "Claude",
+  "reference_height": 520,
+  "reference_width": 605,
+  "levels": [
+    {
+      "level": 1,
+      "name": "萌芽",
+      "image": "level-01.png",
+      "pivot": [
+        87,
+        235
+      ]
+    },
+    {
+      "level": 2,
+      "name": "初识",
+      "image": "level-02.png",
+      "pivot": [
+        92,
+        290
+      ]
+    },
+    {
+      "level": 3,
+      "name": "凝思",
+      "image": "level-03.png",
+      "pivot": [
+        132,
+        338
+      ]
+    },
+    {
+      "level": 4,
+      "name": "觉醒",
+      "image": "level-04.png",
+      "pivot": [
+        114,
+        388
+      ]
+    },
+    {
+      "level": 5,
+      "name": "超越",
+      "image": "level-05.png",
+      "pivot": [
+        168,
+        435
+      ]
+    },
+    {
+      "level": 6,
+      "name": "神谕",
+      "image": "level-06.png",
+      "pivot": [
+        296,
+        464
+      ]
+    }
+  ]
+}

@@ -8,7 +8,7 @@ from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import QInputDialog, QMessageBox
 
 from src.adapters.window_detector import CODEX_PACKAGE, PACKAGE
-from src.avatar.characters import CharacterRegistry
+from src.avatar.characters import CHARACTER_OPTIONS, DEFAULT_CHARACTER, CharacterRegistry
 from src.core.state import Evidence, StateManager
 from src.services.codex_work import WorkSnapshot
 from src.services.effort_worker import EffortWorker, Request
@@ -44,10 +44,20 @@ class Application(QObject):
         self.vision_spec = None
         self.windows = {}
         bundled = Path(getattr(sys, "_MEIPASS", ROOT)) / "assets"
-        adjacent = Path(sys.executable).parent / "assets"
-        directory = "characters/frost_dragon"
-        characters = adjacent / directory if getattr(sys, "frozen", False) and (adjacent / directory / "character.json").is_file() else bundled / directory
-        self.registry = CharacterRegistry(characters)
+        self.character_assets = bundled / "characters"
+        self.character_overrides = (Path(sys.executable).parent / "assets/characters"
+                                    if getattr(sys, "frozen", False) else None)
+        character = self.settings["character"]
+        if character not in CHARACTER_OPTIONS:
+            character = DEFAULT_CHARACTER
+        try:
+            self.registry = self.load_character(character)
+        except (OSError, ValueError, KeyError, TypeError):
+            if character == DEFAULT_CHARACTER:
+                raise
+            character = DEFAULT_CHARACTER
+            self.registry = self.load_character(character)
+        self.settings.set("character", character)
         icon = QIcon(str(bundled / "icons/thoughtsprite.ico"))
         app.setStyle("Fusion")
         app.setStyleSheet(THEME)
@@ -68,6 +78,33 @@ class Application(QObject):
         self.settings.changed.connect(self.setting_changed)
         self.app.aboutToQuit.connect(self.close)
         self.refresh_display()
+
+    def load_character(self, character):
+        folder = "frost_dragon" if character == DEFAULT_CHARACTER else character
+        if self.character_overrides:
+            override = self.character_overrides / folder
+            if (override / "character.json").is_file():
+                return CharacterRegistry(override)
+        return CharacterRegistry(self.character_assets / folder)
+
+    def select_character(self, character):
+        if character not in CHARACTER_OPTIONS or character == self.settings["character"]:
+            return
+        try:
+            registry = self.load_character(character)
+        except (OSError, ValueError, KeyError, TypeError):
+            if window := self.windows.get("settings"):
+                window.sync_control("character")
+            self.tray.sync_character()
+            QMessageBox.warning(self.windows.get("settings"), "形象加载失败",
+                                f"无法载入 {CHARACTER_OPTIONS[character]} 的素材。")
+            return
+        self.registry = registry
+        self.overlay.stage.set_registry(registry)
+        for key in ("settings", "showcase"):
+            if window := self.windows.get(key):
+                window.set_registry(registry)
+        self.settings.set("character", character)
 
     def start(self):
         self.tray.show()
@@ -192,6 +229,9 @@ class Application(QObject):
         self.worker.changed.set()
 
     def setting_changed(self, key):
+        if key == "character":
+            self.refresh_display()
+            return
         if key == "auto_connect" and self.tracker:
             self.tracker.auto_connect = self.settings[key]
             if not self.settings[key] and not self.tracker.pinned:

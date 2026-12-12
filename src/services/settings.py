@@ -4,8 +4,11 @@ from pathlib import Path
 
 from PySide6.QtCore import QObject, QSettings, Signal
 
+from src.avatar.characters import DEFAULT_CHARACTER
+
 ROOT = Path(__file__).resolve().parents[2]
 DEFAULTS = {
+    "character": DEFAULT_CHARACTER,
     "enabled": True, "auto_connect": True, "auto_effort": True, "uia": True, "vision": False,
     "interactive": True, "editing": False, "size": 340, "opacity": 100, "anchor": "right",
     "offset_x": 0, "offset_y": 0, "show_level": True, "show_model": False, "idle": True, "evolve": True,

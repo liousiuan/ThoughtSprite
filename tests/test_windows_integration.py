@@ -547,6 +547,10 @@ def test_codex_overlay_stays_after_window_closes_until_process_exits(tmp_path, m
             assert overlay.isVisible() and overlay.geometry() == before
             assert settings["standalone_desktop"] and controller.request.activity and not controller.request.uia
             assert overlay.stage.level == 6 and overlay.stage.thinking
+            controller.select_character("deepseek")
+            assert overlay.stage.registry.name == "DeepSeek"
+            assert overlay.geometry() == before and overlay.stage.level == 6 and overlay.stage.thinking
+            assert settings["auto_effort"] and controller.request.activity
 
             work.append(rollout, "response_item", type="message", role="assistant", phase="commentary",
                         content=[{"text": "关窗后继续工作"}])
@@ -594,6 +598,57 @@ def test_codex_overlay_stays_after_window_closes_until_process_exits(tmp_path, m
                 controller.close()
             (tmp_path / "quit").touch()
             fixture.wait(timeout=5)
+
+
+def test_character_selection_preserves_level_and_updates_the_running_avatar(tmp_path):
+    from PySide6.QtCore import QSettings
+    from PySide6.QtWidgets import QApplication
+
+    from src.avatar.characters import CHARACTER_OPTIONS
+    from src.core.application import Application
+    from src.services.settings import Settings
+
+    app = QApplication.instance() or QApplication([])
+    path = str(tmp_path / "character.ini")
+    settings = Settings(QSettings(path, QSettings.Format.IniFormat))
+    controller = Application(app, settings, track=False)
+    try:
+        assert settings["character"] == "chatgpt"
+        assert controller.tray.characters["chatgpt"].isChecked()
+        controller.manual(4)
+        settings_window = controller.show_settings()
+        showcase = controller.show_showcase()
+        settings_window.forms.button(5).click()
+        showcase.modes.button(1).click()
+        showcase.slider.setValue(6)
+        stage = controller.overlay.stage
+        controller.composer_working = True
+        controller.refresh_display()
+        stage.thought.setCurrentTime(stage.thought.duration())
+        combo = settings_window.controls["character"]
+        assert [combo.itemText(i) for i in range(combo.count())] == list(CHARACTER_OPTIONS.values())
+        combo.setCurrentIndex(combo.findData("claude"))
+        assert stage.registry.name == "Claude" and stage.level == 4
+        assert next(stage.sprite_frames())[0].cacheKey() == stage.registry[4].poses["think"].image.cacheKey()
+        assert settings_window.preview_stage.registry is stage.registry and settings_window.preview_stage.level == 5
+        assert showcase.stage.registry is stage.registry and showcase.stage.level == 6
+        assert "Claude" in showcase.windowTitle()
+        assert controller.tray.characters["claude"].isChecked()
+        for key in ("grok", "deepseek", "gemini"):
+            controller.tray.characters[key].trigger()
+            assert combo.currentData() == key and settings["character"] == key
+            assert stage.registry.name == CHARACTER_OPTIONS[key] and stage.level == 4 and stage.thinking
+        assert not settings["auto_effort"] and settings["manual_level"] == 4
+    finally:
+        app.aboutToQuit.disconnect(controller.close)
+        controller.close()
+
+    reopened = Application(app, Settings(QSettings(path, QSettings.Format.IniFormat)), track=False)
+    try:
+        assert reopened.registry.name == "Gemini" and reopened.overlay.stage.level == 4
+    finally:
+        app.aboutToQuit.disconnect(reopened.close)
+        reopened.close()
 
 
 def test_qt_rapid_transition_keeps_latest_form(tmp_path):

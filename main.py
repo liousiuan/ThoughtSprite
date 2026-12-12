@@ -50,6 +50,7 @@ def main():
             QMessageBox.critical(None, "ThoughtSprite Desktop", f"应用启动失败\n{error}")
         return 1
     if args.self_test:
+        from src.avatar.characters import CHARACTER_OPTIONS, DEFAULT_CHARACTER
         from src.services.awakening import AwakeningFrame, AwakeningPhase
         from src.services.optimization import optimize
 
@@ -76,12 +77,20 @@ def main():
             if uia_thread.is_alive():
                 QTimer.singleShot(250, report)
                 return
-            levels_ok = window.stage.level == 6 and all(
-                controller.registry[level].image.hasAlphaChannel() for level in range(1, 7))
+            try:
+                packs = {key: controller.load_character(key) for key in CHARACTER_OPTIONS}
+                levels_ok = window.stage.level == 6 and all(form.image.hasAlphaChannel()
+                                                            for pack in packs.values() for form in pack.forms.values())
+                default_poses = all({"think", "wave", "cheer"} <= form.poses.keys()
+                                    for form in packs[DEFAULT_CHARACTER].forms.values())
+                variant_poses = {"wave", "jump-tuck", "think", "turn-back", "bow", "wings-open"}
+                poses_ok = default_poses and all(variant_poses <= form.poses.keys()
+                                                 for key, pack in packs.items() if key != DEFAULT_CHARACTER
+                                                 for form in pack.forms.values())
+            except (ValueError, OSError, KeyError, TypeError):
+                levels_ok = poses_ok = False
             stage = window.stage
             standing = stage.grab().toImage()
-            poses_ok = all({"think", "wave", "cheer"} <= form.poses.keys()
-                           for form in controller.registry.forms.values())
             stage.set_awakening(AwakeningFrame(AwakeningPhase.AWAKENING, .62, 1.28, None, 1.))
             awakened = stage.grab().toImage()
             stage.set_awakening(None)
@@ -90,7 +99,7 @@ def main():
             complete = levels_ok and poses_ok and motion_ok and readings_ok and uia_result == ["UI Automation COM"]
             status = "OK" if complete else "FAILED"
             args.self_test.write_text(
-                f"{status}: six RGBA sprites, three Qt windows, manual state; "
+                f"{status}: five characters with six RGBA forms each, three Qt windows, manual state; "
                 f"gesture poses={poses_ok}, awakening render={motion_ok}, Windows readings={readings_ok}; {', '.join(uia_result)}",
                 encoding="utf-8")
             app.exit(0 if complete else 1)
