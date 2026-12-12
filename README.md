@@ -8,7 +8,9 @@ ThoughtSprite 是一个 Windows 桌面精灵。角色默认常驻桌面并置顶
 
 ## 运行 Windows 发行版
 
-从 [GitHub Releases](https://github.com/liousiuan/ThoughtSprite/releases) 下载 Windows x64 发行包。升级前先从系统托盘退出旧版 ThoughtSprite。解压 `ThoughtSpriteDesktop-0.7.8-windows-x64.zip`，双击其中的 `ThoughtSpriteDesktop.exe`。请保留同目录下的 `_internal`。发行版包含运行时，机器上可以没有 Python。
+**[下载 ThoughtSprite 0.7.8（Windows x64 ZIP）](https://github.com/liousiuan/ThoughtSprite/releases/download/v0.7.8/ThoughtSpriteDesktop-0.7.8-windows-x64.zip)** · [查看发布说明](https://github.com/liousiuan/ThoughtSprite/releases/tag/v0.7.8)
+
+升级前先从系统托盘退出旧版 ThoughtSprite。解压下载的 ZIP，双击其中的 `ThoughtSpriteDesktop.exe`。请保留同目录下的 `_internal`。发行版包含运行时，机器上可以没有 Python。
 
 1. 启动后精灵会显示在桌面上。ThoughtSprite 图标位于 Windows 系统托盘，也可能在折叠区。可在 **设置 → 通用** 调整 **未打开 ChatGPT 时显示精灵** 和 **始终置顶**。
 2. 从托盘打开 **角色展示**。选择 **手动预览** 后，滑块可切换萌芽、初识、凝思、觉醒、超越和神谕。
@@ -17,6 +19,22 @@ ThoughtSprite 是一个 Windows 桌面精灵。角色默认常驻桌面并置顶
 5. 如需追踪档位，从托盘打开 **诊断**，点 **启用并重新识别思考档位**。回到 ChatGPT 切换两个档位，检查角色是否改变，以及诊断是否显示 **自动识别 · UI Automation**。
 
 如需随 ChatGPT 启动，打开托盘 **打开设置 → 通用**，勾选 **随 ChatGPT 启动**。Windows 登录后，后台助手会等待官方 ChatGPT 桌面窗口出现，再启动桌面精灵。若本次已手动从托盘退出精灵，助手等到下一次 ChatGPT 桌面会话才再启动。
+
+## 实机截图
+
+截图来自 Windows 上运行的 ThoughtSprite 0.7.8。任务卡片和结束提醒使用演示数据。
+
+### 桌面精灵
+
+![桌面上的 ThoughtSprite 精灵，当前形态为 Lv.5 超越](docs/screenshots/desktop-sprite.png)
+
+### Codex 任务卡片
+
+![悬停精灵后显示两项 Codex 任务的标题和最新进度](docs/screenshots/codex-tasks.png)
+
+### 任务结束提醒
+
+![精灵旁的工作已结束提醒，提示点击查看对应对话](docs/screenshots/codex-completion.png)
 
 ## 角色动作和等级标签
 
