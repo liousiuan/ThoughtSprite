@@ -24,6 +24,21 @@ def api(dll, name, result, *arguments):
     return function
 
 
+class MonitorInfo(ct.Structure):
+    _fields_ = [("size", wt.DWORD), ("screen", wt.RECT), ("work", wt.RECT),
+                ("flags", wt.DWORD), ("device", wt.WCHAR * 32)]
+
+
+monitor_for_window = api(USER, "MonitorFromWindow", wt.HANDLE, wt.HWND, wt.DWORD)
+_monitor_info = api(USER, "GetMonitorInfoW", wt.BOOL, wt.HANDLE, ct.POINTER(MonitorInfo))
+
+
+def monitor_info(handle):
+    info = MonitorInfo(size=ct.sizeof(MonitorInfo))
+    if handle and _monitor_info(handle, ct.byref(info)):
+        return info
+
+
 foreground_window = api(USER, "GetForegroundWindow", wt.HWND)
 shell_window = api(USER, "GetShellWindow", wt.HWND)
 enum_windows = api(USER, "EnumWindows", wt.BOOL, ENUM_PROC, wt.LPARAM)

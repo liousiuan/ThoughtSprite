@@ -1,5 +1,4 @@
 import argparse
-import threading
 import sys
 from pathlib import Path
 
@@ -21,7 +20,7 @@ def main():
         return watch_chatgpt()
     sys.coinit_flags = 0
 
-    from PySide6.QtCore import QLockFile, QSettings, QStandardPaths, QTimer
+    from PySide6.QtCore import QLockFile, QSettings, QStandardPaths
     from PySide6.QtWidgets import QApplication, QMessageBox
 
     from src.core.application import Application
@@ -50,61 +49,9 @@ def main():
             QMessageBox.critical(None, "ThoughtSprite Desktop", f"应用启动失败\n{error}")
         return 1
     if args.self_test:
-        from src.avatar.characters import CHARACTER_OPTIONS, DEFAULT_CHARACTER
-        from src.services.awakening import AwakeningFrame, AwakeningPhase
-        from src.services.optimization import optimize
+        from src.core.self_test import run_self_test
 
-        window = controller.show_showcase()
-        controller.show_settings()
-        controller.show_diagnostics()
-        controller.manual(6)
-        uia_result = []
-
-        def check_uia():
-            from src.adapters.uia_detector import ReasoningEffortDetector
-
-            try:
-                detect = ReasoningEffortDetector(lambda: None)
-                detect.close()
-                uia_result.append("UI Automation COM")
-            except Exception as error:
-                uia_result.append(f"UIA failed ({type(error).__name__})")
-
-        uia_thread = threading.Thread(target=check_uia, daemon=True)
-        uia_thread.start()
-
-        def report():
-            if uia_thread.is_alive():
-                QTimer.singleShot(250, report)
-                return
-            try:
-                packs = {key: controller.load_character(key) for key in CHARACTER_OPTIONS}
-                levels_ok = window.stage.level == 6 and all(form.image.hasAlphaChannel()
-                                                            for pack in packs.values() for form in pack.forms.values())
-                default_poses = all({"think", "wave", "cheer"} <= form.poses.keys()
-                                    for form in packs[DEFAULT_CHARACTER].forms.values())
-                variant_poses = {"wave", "jump-tuck", "think", "turn-back", "bow", "wings-open"}
-                poses_ok = default_poses and all(variant_poses <= form.poses.keys()
-                                                 for key, pack in packs.items() if key != DEFAULT_CHARACTER
-                                                 for form in pack.forms.values())
-            except (ValueError, OSError, KeyError, TypeError):
-                levels_ok = poses_ok = False
-            stage = window.stage
-            standing = stage.grab().toImage()
-            stage.set_awakening(AwakeningFrame(AwakeningPhase.AWAKENING, .62, 1.28, None, 1.))
-            awakened = stage.grab().toImage()
-            stage.set_awakening(None)
-            motion_ok = not awakened.isNull() and awakened != standing
-            readings_ok = optimize(clean_temp=False, measure=True).success
-            complete = levels_ok and poses_ok and motion_ok and readings_ok and uia_result == ["UI Automation COM"]
-            status = "OK" if complete else "FAILED"
-            args.self_test.write_text(
-                f"{status}: five characters with six RGBA forms each, three Qt windows, manual state; "
-                f"gesture poses={poses_ok}, awakening render={motion_ok}, Windows readings={readings_ok}; {', '.join(uia_result)}",
-                encoding="utf-8")
-            app.exit(0 if complete else 1)
-
-        QTimer.singleShot(950, report)
+        run_self_test(app, controller, args.self_test)
     else:
         controller.start()
         if args.settings or not controller.tray.isSystemTrayAvailable():

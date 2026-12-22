@@ -10,6 +10,7 @@ from PySide6.QtWidgets import (
 from src.adapters.uia_rules import safe_id
 from src.avatar.characters import CHARACTER_OPTIONS
 from src.avatar.stage import AvatarStage
+from src.avatar.personality import PROFILES
 
 
 def label(text, role="Muted"):
@@ -68,7 +69,8 @@ class SettingsWindow(QMainWindow):
         self.tabs = QButtonGroup(self, exclusive=True)
         self.stack = QStackedWidget()
         for index, (title, build) in enumerate((("通用", self.general), ("外观", self.appearance),
-                                               ("动画", self.animation), ("星翼觉醒", self.awakening),
+                                               ("动画", self.animation), ("环境感知", self.environment),
+                                               ("星翼觉醒", self.awakening),
                                                ("识别", self.recognition))):
             nav = QPushButton(title, objectName="Nav", checkable=True)
             self.tabs.addButton(nav, index)
@@ -148,6 +150,10 @@ class SettingsWindow(QMainWindow):
         self.controls["character"] = characters
         layout.addWidget(label("角色形象", "Section"))
         layout.addWidget(characters)
+        self.personality = label("")
+        self.personality.setWordWrap(True)
+        layout.addWidget(self.personality)
+        self.describe_character()
         self.add_slider(layout, "角色高度", "size", 150, 620, " px")
         self.add_slider(layout, "透明度", "opacity", 20, 100)
         combo = QComboBox()
@@ -162,15 +168,43 @@ class SettingsWindow(QMainWindow):
         self.add_check(layout, "显示已识别模型", "show_model")
         layout.addWidget(button("恢复默认位置", self.reset_position))
 
+    def describe_character(self):
+        profile = PROFILES.get(self.registry.character)
+        if profile:
+            self.personality.setText(f"{profile.nature}　｜　{'、'.join(profile.activities)}")
+
     def animation(self, layout):
         self.add_check(layout, "Codex 工作时播放思考动作", "codex_gestures")
         self.add_check(layout, "Codex 悬停任务卡片和结束提醒", "codex_task_feedback")
         self.add_check(layout, "待机动画", "idle")
+        self.add_check(layout, "灵动陪伴（视线与自主待机）", "companion")
+        self.add_check(layout, "角色个性与专属待机动作", "personality")
+        self.add_check(layout, "触碰互动（摸头、戳脸、局部轻颤、比心与拖拽）", "touch")
+        self.add_check(layout, "同步打字（只感知键盘活动频率）", "sync_typing")
+        self.add_check(layout, "自动入睡与唤醒", "auto_sleep")
         self.add_check(layout, "进化动画", "evolve")
         self.add_check(layout, "星光粒子", "particles")
         self.add_check(layout, "轻量模式", "low_power")
         self.add_slider(layout, "动画速度", "speed", 50, 160)
         self.add_slider(layout, "特效强度", "intensity", 0, 100)
+
+    def environment(self, layout):
+        self.add_check(layout, "启用环境感知", "environment")
+        monitor = getattr(self.controller, "environment", None)
+        self.environment_status = label(monitor.status if monitor else "等待读数")
+        self.environment_status.setWordWrap(True)
+        layout.addWidget(self.environment_status)
+        self.add_check(layout, "电量低至 20% 或接通电源", "env_power")
+        self.add_check(layout, "CPU 使用率持续 15 秒达到 85%", "env_cpu")
+        self.add_check(layout, "网络断开与恢复", "env_network")
+        self.add_check(layout, "跟随播放音量律动", "env_audio")
+        self.add_check(layout, "深夜提醒休息（23 时至次日 6 时）", "env_night")
+        self.add_check(layout, "电脑唤醒时打招呼", "env_resume")
+        layout.addWidget(label("显示策略", "Section"))
+        self.add_check(layout, "同屏全屏时自动隐藏（独立开关）", "env_fullscreen")
+        note = label("需要开启待机动画和灵动陪伴，并关闭轻量模式。仅读取系统播放音量峰值，不录音。视频和游戏也可能触发律动。右键精灵可预览。")
+        note.setWordWrap(True)
+        layout.addWidget(note)
 
     def awakening(self, layout):
         layout.addWidget(label("优化项目", "Section"))
@@ -222,6 +256,7 @@ class SettingsWindow(QMainWindow):
 
     def set_registry(self, registry):
         self.registry = registry
+        self.describe_character()
         self.preview_stage.set_registry(registry)
         for level in range(1, 7):
             form = registry[level]

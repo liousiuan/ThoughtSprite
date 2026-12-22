@@ -174,6 +174,10 @@ def _flex_image(image, level, step, unfolding):
     return result
 
 
+def resting_wings(level, image, clock):
+    return _flex_image(image, level, round(3 + 3 * math.cos(2.4 * clock)), True)
+
+
 def posed_wings(level, image, key, frame):
     if key == "wings-half":
         flex = .62 * (1. - ease(frame.spread, 1.22, 2.02))

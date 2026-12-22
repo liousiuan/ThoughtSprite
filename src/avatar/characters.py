@@ -6,6 +6,7 @@ from pathlib import Path
 
 from PySide6.QtCore import QRect
 from PySide6.QtGui import QPixmap
+from src.avatar.personality import PROFILES
 
 
 DEFAULT_CHARACTER = "chatgpt"
@@ -52,13 +53,14 @@ class Form:
 
 class CharacterRegistry:
     def __init__(self, directory: Path):
+        self.character = DEFAULT_CHARACTER if directory.name == "frost_dragon" else directory.name
+        folder = directory / "companion"
+        self.companion_dir = folder if self.character in PROFILES and folder.is_dir() else None
         manifest = json.loads((directory / "character.json").read_text(encoding="utf-8"))
-        motion_dir = directory / "motion"
-        motion_file = motion_dir / "manifest.json"
-        motion_levels = json.loads(motion_file.read_text(encoding="utf-8"))["levels"] if motion_file.is_file() else {}
-        gesture_dir = directory / "gestures"
-        gesture_file = gesture_dir / "manifest.json"
-        gesture_levels = json.loads(gesture_file.read_text(encoding="utf-8"))["levels"] if gesture_file.is_file() else {}
+        atlases = {}
+        for kind in ("motion", "gestures"):
+            path = directory / kind / "manifest.json"
+            atlases[kind] = json.loads(path.read_text(encoding="utf-8"))["levels"] if path.is_file() else {}
         self.reference_height = manifest["reference_height"]
         self.reference_width = manifest.get("reference_width", 560)
         self.name = manifest["name"]
@@ -69,12 +71,12 @@ class CharacterRegistry:
             if pixmap.isNull():
                 raise ValueError(f'无法读取角色素材 {entry["image"]}')
             fingerprint = hashlib.sha256(image.read_bytes()).hexdigest()
-            sources = []
-            for folder, levels in ((motion_dir, motion_levels), (gesture_dir, gesture_levels)):
+            sources = {}
+            for kind, levels in atlases.items():
                 spec = levels.get(str(entry["level"]))
-                source = (folder / spec["image"], spec["poses"]) if spec and spec["source_sha256"] == fingerprint else None
-                sources.append(source)
-            self.forms[entry["level"]] = Form(entry["level"], entry["name"], pixmap, tuple(entry["pivot"]), *sources)
+                if spec and spec["source_sha256"] == fingerprint:
+                    sources[kind] = directory / kind / spec["image"], spec["poses"]
+            self.forms[entry["level"]] = Form(entry["level"], entry["name"], pixmap, tuple(entry["pivot"]), **sources)
         if set(self.forms) != set(range(1, 7)) or min(self.reference_height, self.reference_width) <= 0:
             raise ValueError("角色配置需要六个等级和有效的参考尺寸")
 

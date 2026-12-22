@@ -5,9 +5,14 @@ from time import monotonic
 from PySide6.QtCore import QEvent, QPoint, QRect, Qt, QTimer, Signal
 from PySide6.QtWidgets import QLabel, QMenu, QVBoxLayout, QWidget
 
-from src.adapters.window_detector import USER, api, class_name_of, foreground_window, get_long
+from src.adapters.window_detector import (
+    USER, api, class_name_of, foreground_window, get_long, monitor_for_window, monitor_info,
+)
 from src.avatar.stage import AvatarStage, REACTION_LABELS
+from src.avatar.personality import SPECIAL
+from src.avatar.ambience import LABELS
 from src.services.awakening import Awakening, AwakeningPhase
+from src.services.companion_input import keyboard_notifications
 from src.ui.ascent_trail import AscentTrail
 from src.ui.awakening_panel import AwakeningPanel
 from src.ui.codex_work_panel import CodexWorkPanel
@@ -15,12 +20,6 @@ from src.ui.codex_work_panel import CodexWorkPanel
 SET_LONG = "SetWindowLongPtrW" if ct.sizeof(ct.c_void_p) == 8 else "SetWindowLongW"
 set_long = api(USER, SET_LONG, ct.c_ssize_t, wt.HWND, ct.c_int, ct.c_ssize_t)
 set_position = api(USER, "SetWindowPos", wt.BOOL, wt.HWND, wt.HWND, ct.c_int, ct.c_int, ct.c_int, ct.c_int, wt.UINT)
-monitor_for_window = api(USER, "MonitorFromWindow", wt.HANDLE, wt.HWND, wt.DWORD)
-monitor_info = api(USER, "GetMonitorInfoW", wt.BOOL, wt.HANDLE, wt.LPVOID)
-
-
-class MonitorInfo(ct.Structure):
-    _fields_ = [("size", wt.DWORD), ("screen", wt.RECT), ("work", wt.RECT), ("flags", wt.DWORD), ("device", wt.WCHAR * 32)]
 
 
 def bounded_layout(client, work, size, anchor, offset):
@@ -51,6 +50,7 @@ def ease(t):
 
 
 class AvatarOverlay(QWidget):
+    resumed = Signal()
     cleanup_requested = Signal()
     dismissed = Signal()
 
@@ -58,9 +58,12 @@ class AvatarOverlay(QWidget):
         flags = Qt.WindowType.Tool | Qt.WindowType.FramelessWindowHint | Qt.WindowType.WindowDoesNotAcceptFocus
         super().__init__(None, flags)
         self.app, self.settings = app, settings
+        self.fullscreen_quiet = False
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
         self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating)
         self.stage = AvatarStage(registry, settings)
+        self.listening = False
+        self.stage.activity_changed.connect(self.sync_listener)
         self.stage.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
         self.caption = QLabel(alignment=Qt.AlignmentFlag.AlignCenter)
         self.caption.setTextFormat(Qt.TextFormat.PlainText)
@@ -75,6 +78,10 @@ class AvatarOverlay(QWidget):
         self.dragging = False
         self.pressed_at = 0.0
         self.pending_tap = False
+        self.tap_delay = QTimer(self, singleShot=True)
+        self.tap_delay.timeout.connect(self.play_tap)
+        self.touch_press = None
+        self.double_press = False
         self.flight_origin = None
         self.flight_screen = None
         self.hover_status = None
@@ -106,6 +113,18 @@ class AvatarOverlay(QWidget):
         for action, title in REACTION_LABELS.items():
             self.actions.addAction(title, lambda _checked=False, animation=action: self.stage.play_reaction(animation))
         self.actions.addSeparator()
+        self.demos = self.actions.addMenu("灵动陪伴 · 体验")
+        for pose, label in (("typing", "敲键盘"), ("read", "阅读"), ("sleep", "抱枕入睡 → 伸懒腰"),
+                            ("pout", "鼓腮抱臂"), ("carry", "被拎起来"), ("heart", "双手比心"), ("right", "触翼")):
+            self.demos.addAction(label, lambda checked=False, key=pose: self.stage.preview_companion(key))
+        self.edge_demo = self.demos.actions()[-1]
+        self.demos.addSeparator()
+        self.special_demos = [self.demos.addAction(key, lambda checked=False, name=key: self.stage.preview_companion(name))
+                              for key in SPECIAL]
+        self.actions.aboutToShow.connect(self.sync_demos)
+        self.env_menu = self.actions.addMenu("环境感知 · 体验")
+        for name, title in LABELS.items():
+            self.env_menu.addAction(title, lambda checked=False, key=name: self.stage.preview_companion(key))
         self.actions.addAction("星翼觉醒 · 一键加速", self.begin_awakening)
         light_mode = self.actions.addAction("轻量模式")
         light_mode.setCheckable(True)
@@ -114,8 +133,37 @@ class AvatarOverlay(QWidget):
         self.actions.addAction("清理桌面文件…").triggered.connect(lambda: self.cleanup_requested.emit())
         self.codex_panel = CodexWorkPanel(self)
 
+    def sync_demos(self):
+        actor = self.stage.companion
+        self.demos.menuAction().setVisible(actor is not None)
+        self.env_menu.menuAction().setVisible(actor is not None)
+        if actor:
+            feature = actor.profile.feature if self.stage.level < 5 else "羽翼"
+            self.edge_demo.setText(f"轻触{feature}")
+            for action, title in zip(self.special_demos, actor.profile.activities):
+                action.setText(title)
+
+    def sync_listener(self):
+        enabled = self.stage.companion is not None and self.settings["sync_typing"]
+        if enabled != self.listening:
+            if keyboard_notifications(int(self.winId()) if enabled else None):
+                self.listening = enabled
+            elif enabled:
+                self.say("键盘活动检测不可用")
+
+    def nativeEvent(self, event_type, message):
+        msg = wt.MSG.from_address(int(message))
+        if msg.message == 0x0218 and msg.wParam in (7, 18):
+            self.resumed.emit()
+        if getattr(self, "listening", False) and msg.message == 0x00FF:
+            if self.stage.companion is not None:
+                self.stage.companion.pulse(monotonic())
+        return super().nativeEvent(event_type, message)
+
     def configure(self):
         interactive = self.settings["interactive"] or self.settings["editing"]
+        if not self.touch_enabled() or self.settings["low_power"] or not self.settings["idle"] or not self.settings["companion"]:
+            self.cancel_touch()
         if not self.settings["interactive"] or self.settings["editing"]:
             self.awakening.cancel_charge()
         if not interactive:
@@ -150,6 +198,10 @@ class AvatarOverlay(QWidget):
         self.follow_background = background
         self.followed = True
         foreground = foreground_window()
+        if self.fullscreen_quiet and not locked and self.settings["enabled"]:
+            self.hide()
+            self.stack = None
+            return
         if locked or not self.settings["enabled"] or not (target or background or self.settings["standalone_desktop"]):
             self.hide()
             self.stack = None
@@ -169,8 +221,8 @@ class AvatarOverlay(QWidget):
             available = area.left(), area.top(), area.right() + 1, area.bottom() + 1
             anchor_rect = cached_anchor if cached_screen is not None else available
         else:
-            info = MonitorInfo(size=ct.sizeof(MonitorInfo))
-            if not monitor_info(monitor_for_window(target.hwnd, 2), ct.byref(info)):
+            info = monitor_info(monitor_for_window(target.hwnd, 2))
+            if info is None:
                 return
             screen = next((item for item in self.app.screens() if item.name().casefold() == info.device.casefold()),
                           self.app.primaryScreen())
@@ -212,8 +264,29 @@ class AvatarOverlay(QWidget):
             set_position(hwnd, -1 if topmost else -2, 0, 0, 0, 0, flags)
             if not topmost:
                 desktop = class_name_of(foreground) in {"Progman", "WorkerW", "Shell_TrayWnd", "Shell_SecondaryTrayWnd"}
-                set_position(hwnd, 0 if desktop or not foreground else foreground, 0, 0, 0, 0, flags)
+                # Inserting after a topmost foreground window would promote us
+                # straight back into the topmost band.
+                if not foreground or not get_long(foreground, -20) & 0x8:
+                    set_position(hwnd, 0 if desktop or not foreground else foreground, 0, 0, 0, 0, flags)
             self.stack = stack
+
+    def touch_enabled(self):
+        return (self.stage.companion is not None and self.settings["touch"]
+                and self.settings["interactive"] and not self.settings["editing"])
+
+    def cancel_touch(self):
+        self.tap_delay.stop()
+        self.touch_press = None
+        self.double_press = False
+        if self.stage.companion:
+            self.stage.companion.touch.drop(monotonic())
+
+    def mouseDoubleClickEvent(self, event):
+        if self.touch_enabled() and event.button() == Qt.MouseButton.LeftButton:
+            self.mousePressEvent(event)
+            self.double_press = self.touch_press is not None
+        else:
+            super().mouseDoubleClickEvent(event)
 
     def mousePressEvent(self, event):
         if (self.settings["interactive"] or self.settings["editing"]) and event.button() == Qt.MouseButton.LeftButton:
@@ -223,6 +296,10 @@ class AvatarOverlay(QWidget):
             self.drag = (event.globalPosition(), self.settings["offset_x"], self.settings["offset_y"])
             self.dragging = False
             self.pressed_at = monotonic()
+            self.tap_delay.stop()
+            self.double_press = False
+            self.touch_press = (self.stage.touch_zone(event.position() - self.stage.pos().toPointF())
+                                if self.touch_enabled() else None)
             self.begin_awakening()
             event.accept()
             return
@@ -235,8 +312,17 @@ class AvatarOverlay(QWidget):
         delta = position - start
         if not self.dragging and delta.manhattanLength() < self.app.startDragDistance():
             return
+        first_move = not self.dragging
         self.dragging = True
-        self.awakening.cancel_charge()
+        if self.touch_press and self.awakening.phase == AwakeningPhase.CHARGING:
+            self.awakening.reset()
+        else:
+            self.awakening.cancel_charge()
+        if self.touch_press and self.touch_enabled():
+            self.stage.reaction.stop()
+            self.stage.companion.touch.carry(monotonic(), delta.x())
+            if first_move:
+                self.stage.tick()
         self.setCursor(Qt.CursorShape.ClosedHandCursor)
         self.settings.set("offset_x", x + round(delta.x()))
         self.settings.set("offset_y", y + round(delta.y()))
@@ -255,6 +341,18 @@ class AvatarOverlay(QWidget):
         self.move_gesture(event.globalPosition())
         tap = (self.flight_origin is None and not self.dragging and self.settings["interactive"]
                and monotonic() - self.pressed_at <= .18)
+        if self.touch_press and self.dragging and self.stage.companion:
+            self.stage.companion.touch.drop(monotonic())
+        if self.touch_press and tap and self.awakening.phase == AwakeningPhase.CHARGING:
+            self.awakening.reset()
+            if self.touch_enabled():
+                self.stage.reaction.stop()
+                touch = self.stage.companion.touch
+                if not touch.tap(self.touch_press, monotonic(), self.double_press):
+                    self.tap_delay.start(min(260, self.app.doubleClickInterval()))
+            tap = False
+        self.touch_press = None
+        self.double_press = False
         wait_for_return = tap and self.awakening.phase == AwakeningPhase.CHARGING
         self.pending_tap = wait_for_return
         self.awakening.release()
@@ -266,6 +364,7 @@ class AvatarOverlay(QWidget):
         event.accept()
 
     def hideEvent(self, event):
+        self.cancel_touch()
         self.drag = None
         self.dragging = False
         self.pending_tap = False
@@ -274,12 +373,16 @@ class AvatarOverlay(QWidget):
         self.bubble_timer.stop()
         self.bubble.hide()
         self.actions.hide()
-        self.codex_panel.reset()
+        if self.fullscreen_quiet:
+            self.codex_panel.pause()
+        else:
+            self.codex_panel.reset()
         self.dismissed.emit()
         super().hideEvent(event)
 
     def event(self, event):
         if event.type() == QEvent.Type.UngrabMouse and getattr(self, "drag", None) is not None:
+            self.cancel_touch()
             self.awakening.cancel_charge()
             self.drag = None
             self.dragging = False
@@ -295,6 +398,8 @@ class AvatarOverlay(QWidget):
         self.next_action = (self.next_action + 1) % len(choices)
 
     def apply_awakening(self, frame):
+        if self.touch_press and frame.phase == AwakeningPhase.CHARGING and frame.time < .18:
+            return
         self.stage.set_awakening(None if frame.phase == AwakeningPhase.IDLE else frame)
         if frame.phase == AwakeningPhase.AWAKENING and self.flight_origin is None:
             self.flight_origin = QRect(self.geometry())

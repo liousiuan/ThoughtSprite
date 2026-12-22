@@ -8,7 +8,7 @@ ThoughtSprite 是一个 Windows 桌面精灵。角色默认常驻桌面并置顶
 
 ## 运行 Windows 发行版
 
-**[下载 ThoughtSprite 0.8.1（Windows x64 ZIP）](https://github.com/liousiuan/ThoughtSprite/releases/download/v0.8.1/ThoughtSpriteDesktop-0.8.1-windows-x64.zip)** · [查看发布说明](https://github.com/liousiuan/ThoughtSprite/releases/tag/v0.8.1)
+**[下载 ThoughtSprite 0.9.3（Windows x64 ZIP）](https://github.com/liousiuan/ThoughtSprite/releases/download/v0.9.3/ThoughtSpriteDesktop-0.9.3-windows-x64.zip)** · [查看发布说明](https://github.com/liousiuan/ThoughtSprite/releases/tag/v0.9.3)
 
 升级前先从系统托盘退出旧版 ThoughtSprite。解压下载的 ZIP，双击其中的 `ThoughtSpriteDesktop.exe`。请保留同目录下的 `_internal`。发行版包含运行时，机器上可以没有 Python。
 
@@ -19,6 +19,51 @@ ThoughtSprite 是一个 Windows 桌面精灵。角色默认常驻桌面并置顶
 5. 如需追踪档位，从托盘打开 **诊断**，点 **启用并重新识别思考档位**。回到 ChatGPT 切换两个档位，检查角色是否改变，以及诊断是否显示 **自动识别 · UI Automation**。
 
 如需随 ChatGPT 启动，打开托盘 **打开设置 → 通用**，勾选 **随 ChatGPT 启动**。Windows 登录后，后台助手会等待官方 ChatGPT 桌面窗口出现，再启动桌面精灵。若本次已手动从托盘退出精灵，助手等到下一次 ChatGPT 桌面会话才再启动。
+
+## 0.9.3 新体验
+
+五位精灵的六个等级都支持以下互动。想先看看效果，可以右键精灵，选择 **环境感知 · 体验** 或 **灵动陪伴 · 体验**。下图均由程序渲染，展示 Lv.4 的动作。
+
+### 环境感知
+
+![五位精灵从上到下依次抱着电池、扇风、戴睡帽打哈欠](docs/screenshots/environment-093.png)
+
+| 电脑状态 | 精灵的反应 |
+| --- | --- |
+| 使用电池且剩余电量不超过 20% | 抱电池提醒充电，接通电源后挥手 |
+| CPU 使用率连续 15 秒达到或超过 85% | 拿出扇子扇风，提示持续高负载 |
+| 网络断开或恢复 | 离线时托腮，重新联网后挥手 |
+| 持续播放声音 | 随音量起伏，开启粒子后会飘出音符 |
+| 本地时间 23 时至次日 6 时 | 戴睡帽打哈欠，每小时最多提醒一次 |
+| 电脑从睡眠中恢复 | 挥手欢迎你回来 |
+
+在 **设置 → 环境感知** 查看读数、逐项开关。看电影或玩游戏时，可以开启默认关闭的 **同屏全屏时自动隐藏**。退出全屏后精灵重新出现，期间收到的 Codex 完成提醒会依次弹出。
+
+音频律动只读取默认播放设备的音量峰值，不使用麦克风，也不录音。视频和游戏声音同样会触发律动。
+
+[查看全部 90 个环境动作](docs/screenshots/environment-all-093.png) · [环境感知使用说明](docs/COMPANION-093.md)
+
+### 灵动陪伴
+
+![ChatGPT 精灵从左到右依次敲键盘、阅读、入睡、伸懒腰和比心](docs/screenshots/interaction-093.png)
+
+- **靠近和触碰**　精灵会看向附近的鼠标。来回轻扫头发可以摸头，点脸颊会鼓腮，双击会比心。
+- **一起打字**　连续输入时，精灵跟着敲键盘。程序只感知键盘活动的时间和频率，不读取键码或输入文字。
+- **休息和唤醒**　空闲时精灵会阅读、伸懒腰，约五分钟后抱枕入睡。移动鼠标或按键即可唤醒。
+
+在 **设置 → 动画** 开启待机动画和灵动陪伴，关闭轻量模式。触碰互动、同步打字、自动入睡和角色个性都能单独调整。
+
+### 五种性格与专属待机动作
+
+![从左到右分别是 ChatGPT、Claude、Grok、DeepSeek 和 Gemini 的两组待机动作](docs/screenshots/personalities-093.png)
+
+| ChatGPT | Claude | Grok | DeepSeek | Gemini |
+| --- | --- | --- | --- | --- |
+| 温柔神秘 | 文静好学 | 活泼调皮 | 乖巧细心 | 好奇爱玩 |
+| 凝聚星光 | 品红茶 | 搞怪眨眼 | 拥抱小鲸鱼 | 追逐流星 |
+| 整理羽翼 | 羽毛笔写作 | 举起战斧 | 吹泡泡 | 召唤星云 |
+
+[查看各形象的触碰区域和待机时机](docs/COMPANION-092.md)
 
 ## 角色形象
 

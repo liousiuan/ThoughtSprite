@@ -14,6 +14,7 @@ from src.services.codex_work import WorkSnapshot
 from src.services.effort_worker import EffortWorker, Request
 from src.services.settings import ROOT, Settings
 from src.services.window_tracker import WindowTracker
+from src.services.environment import Environment
 from src.ui.codex_work_panel import CodexCardItem
 from src.ui.desktop_cleanup import DesktopCleanup
 from src.ui.diagnostics_window import DiagnosticsWindow
@@ -75,6 +76,7 @@ class Application(QObject):
             self.tracker.navigation.connect(self.rescan_conversation)
             self.tracker.auto_connect = self.settings["auto_connect"]
         self.tray = TrayIcon(icon, self)
+        self.environment = Environment(self) if track else None
         self.settings.changed.connect(self.setting_changed)
         self.app.aboutToQuit.connect(self.close)
         self.refresh_display()
@@ -229,6 +231,12 @@ class Application(QObject):
         self.worker.changed.set()
 
     def setting_changed(self, key):
+        if key.startswith("env") and self.environment:
+            self.environment.refresh()
+            if self.overlay.stage.companion:
+                from src.avatar.ambience import Ambience
+                self.overlay.stage.companion.ambience = Ambience()
+            return
         if key == "character":
             self.refresh_display()
             return
@@ -328,6 +336,8 @@ class Application(QObject):
         return "Codex 工作动态", (CodexCardItem("当前没有检测到进行中的任务"),)
 
     def close(self):
+        if self.environment:
+            self.environment.close()
         self.cleanup.cancel()
         self.tray.hide()
         self.tray.menu.close()

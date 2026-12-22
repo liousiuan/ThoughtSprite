@@ -20,13 +20,9 @@ def main():
         parser.exit(1, "Build on Windows using the target CPU architecture.\n")
     subprocess.run([sys.executable, "-c", "import comtypes.client; comtypes.client.GetModule('UIAutomationCore.dll')"],
                    check=True, cwd=ROOT)
-    command = [sys.executable, "-m", "PyInstaller", "--noconfirm", "--onedir", "--name", "ThoughtSpriteDesktop",
-               "--icon", "assets/icons/thoughtsprite.ico", "--add-data", "assets/characters:assets/characters",
-               "--add-data", "assets/icons:assets/icons", "--hidden-import", "comtypes.gen.UIAutomationClient",
-               "--exclude-module", "numpy", "--exclude-module", "PySide6.QtNetwork"]
-    if not args.debug:
-        command.append("--windowed")
-    command.append("main.py")
+    command = [sys.executable, "-m", "PyInstaller", "--noconfirm", "ThoughtSpriteDesktop.spec"]
+    if args.debug:
+        command.extend(["--", "--console"])
     subprocess.run(command, check=True, cwd=ROOT)
     destination = ROOT / "dist"
     distribution = destination / "ThoughtSpriteDesktop"

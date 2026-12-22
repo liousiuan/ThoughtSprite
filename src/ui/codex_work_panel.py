@@ -86,6 +86,9 @@ class CodexWorkPanel(QObject):
 
     def configure(self, status):
         self.status = status
+        if status is not None and self.overlay.fullscreen_quiet:
+            self.pause()
+            return
         if status is None or not self.overlay.isVisible():
             self.reset()
         else:
@@ -98,7 +101,7 @@ class CodexWorkPanel(QObject):
         return self.notices[0] if self.notices else None
 
     def notify(self, heading, item):
-        if self.status is None or not self.overlay.isVisible():
+        if self.status is None or not (self.overlay.isVisible() or self.overlay.fullscreen_quiet):
             return
         self.notices.append((heading, item))
         self.update()
@@ -139,6 +142,12 @@ class CodexWorkPanel(QObject):
         self.notice_remaining = NOTICE_SECONDS
         self.next_notice_at = now + NOTICE_GAP
 
+    def pause(self):
+        self.timer.stop()
+        self.hover_since = None
+        self.hide_progress()
+        self.hide_notice(monotonic())
+
     def reset(self):
         self.timer.stop()
         self.notices.clear()
@@ -150,6 +159,9 @@ class CodexWorkPanel(QObject):
 
     def update(self):
         overlay = self.overlay
+        if overlay.fullscreen_quiet:
+            self.pause()
+            return
         if self.status is None or not overlay.isVisible():
             self.reset()
             return
