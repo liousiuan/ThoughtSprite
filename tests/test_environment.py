@@ -114,7 +114,7 @@ def _windows(tmp_path):
             for level in range(1,7):
                 stage.set_level(level, False)
                 for key in ART:
-                    assert pose_frame(stage.registry.companion_dir / f"level-{level:02}.png",level,key,stage.registry[level].pivot[1])
+                    assert pose_frame(stage.registry.companion_dir,level,key,stage.registry[level].pivot[1])
                 for key in LABELS:
                     stage.preview_companion(key)
                     stage.tick()

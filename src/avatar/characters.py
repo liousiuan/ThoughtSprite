@@ -47,7 +47,8 @@ class Form:
             for name, placement in placements.items():
                 rect = QRect(*placement["rect"])
                 if rect.isValid() and atlas.rect().contains(rect):
-                    frames[name] = Frame(atlas.copy(rect), tuple(placement["pivot"]))
+                    image = atlas.copy(rect)
+                    frames[name] = Frame(image, tuple(placement["pivot"]))
         return frames
 
 
@@ -76,7 +77,8 @@ class CharacterRegistry:
                 spec = levels.get(str(entry["level"]))
                 if spec and spec["source_sha256"] == fingerprint:
                     sources[kind] = directory / kind / spec["image"], spec["poses"]
-            self.forms[entry["level"]] = Form(entry["level"], entry["name"], pixmap, tuple(entry["pivot"]), **sources)
+            level = entry["level"]
+            self.forms[level] = Form(level, entry["name"], pixmap, tuple(entry["pivot"]), **sources)
         if set(self.forms) != set(range(1, 7)) or min(self.reference_height, self.reference_width) <= 0:
             raise ValueError("角色配置需要六个等级和有效的参考尺寸")
 

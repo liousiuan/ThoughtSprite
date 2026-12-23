@@ -675,6 +675,33 @@ def test_qt_rapid_transition_keeps_latest_form(tmp_path):
     assert not widget.timer.isActive()
 
 
+def test_codex_progress_below_avatar_and_clear_of_dialogue():
+    from PySide6.QtCore import QRect
+    from PySide6.QtWidgets import QApplication, QWidget
+    from src.ui.awakening_panel import AwakeningPanel
+
+    app = QApplication.instance() or QApplication([])
+    owner = QWidget()
+    panel = AwakeningPanel(owner, scrollable=True)
+    area = QRect(0, 0, 1080, 600)
+    avatar = QRect(450, 210, 180, 180)
+    dialogue = QRect(644, 245, 258, 105)
+    try:
+        assert panel.present(avatar, area, "Codex", ("任务进度",) * 30, below=True, avoid=[dialogue])
+        app.processEvents()
+        assert panel.y() > avatar.bottom()
+        assert abs(panel.geometry().center().x() - avatar.center().x()) <= 1
+        assert panel.scroll.verticalScrollBar().maximum() > 0
+        avatar.moveBottom(590)
+        dialogue.moveBottom(590)
+        assert panel.present(avatar, area, "Codex", ("工作中",), below=True, avoid=[dialogue])
+        assert area.contains(panel.geometry())
+        assert not any(panel.geometry().intersects(r) for r in (avatar, dialogue))
+    finally:
+        panel.close()
+        owner.close()
+
+
 def test_codex_progress_panel_scrolls_inside_small_work_area():
     from PySide6.QtCore import QRect, Qt
     from PySide6.QtWidgets import QApplication, QWidget

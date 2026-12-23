@@ -4,23 +4,23 @@ from scripts.measure_companions import ROOT, measure, KEYS
 from src.avatar.ambience import ART
 
 
-def index():
+def index(prefix="environment", poses=ART):
     for folder in sorted(ROOT.glob("*/companion")):
         layout = {}
         for start in (1, 4):
-            path = folder / f"environment-{start}.png"
+            path = folder / f"{prefix}-{start}.png"
             if not path.is_file():
                 print("Missing", path)
                 continue
             cells = measure(path)
             for col in range(3):
-                layout[str(start+col)] = {key: cells[KEYS[row*3+col]] for row,key in enumerate(ART)}
+                layout[str(start+col)] = {key: cells[KEYS[row*3+col]] for row,key in enumerate(poses)}
         if len(layout) == 6:
-            (folder / "environment.json").write_text(json.dumps(layout, indent=2), encoding="utf-8")
+            (folder / f"{prefix}.json").write_text(json.dumps(layout, indent=2), encoding="utf-8")
             print(folder.parent.name, "18 poses")
 
 
-def preview():
+def preview(prefix="environment", poses=ART, version="093"):
     from time import monotonic
     from PySide6.QtWidgets import QApplication
     from PySide6.QtGui import QColor, QPainter, QPixmap
@@ -45,17 +45,17 @@ def preview():
             stage.timer.stop()
             for level in (range(1,7) if details else [4]):
                 stage.set_level(level, False)
-                for j, key in enumerate(ART):
+                for j, key in enumerate(poses):
                     actor = stage.companion
                     actor.pose, actor.mix = key, 1.
                     stage.started = monotonic() - 1.
                     p.drawPixmap((level-1 if details else i)*w, (i*3+j if details else j)*h, stage.grab())
             stage.hide()
         p.end()
-        output = ROOT.parents[1] / "dist" / ("environment-all-093.png" if details else "environment-093.png")
+        output = ROOT.parents[1] / "dist" / f"{prefix}{'-all' if details else ''}-{version}.png"
         assert sheet.save(str(output))
         if details:
-            sheet.scaledToWidth(480, Qt.TransformationMode.SmoothTransformation).save(str(ROOT.parents[1] / "build/env-check.png"))
+            sheet.scaledToWidth(480, Qt.TransformationMode.SmoothTransformation).save(str(ROOT.parents[1] / f"build/{prefix}-check.png"))
 
 
 if __name__ == "__main__":

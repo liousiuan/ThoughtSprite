@@ -17,7 +17,7 @@ cursor_position = api(USER, "GetCursorPos", wt.BOOL, ct.POINTER(wt.POINT))
 key_state = api(USER, "GetAsyncKeyState", ct.c_short, ct.c_int)
 
 
-def adjacent_position(anchor, screen_area, size):
+def adjacent_position(anchor, screen_area, size, *, below=False, avoid=()):
     gap = 12
     area = screen_area.adjusted(6, 6, -6, -6)
     if size.width() > area.width() or size.height() > area.height():
@@ -31,10 +31,13 @@ def adjacent_position(anchor, screen_area, size):
                   (center_x, anchor.bottom() + gap + 1),
                   (center_x, anchor.top() - gap - height))
     protected = anchor.adjusted(-gap, -gap, gap, gap)
+    if below:
+        candidates = (candidates[2], *candidates[:2], candidates[3])
     for x, y in candidates:
         position = QPoint(max(area.left(), min(x, area.right() - width + 1)),
                           max(area.top(), min(y, area.bottom() - height + 1)))
-        if not QRect(position, size).intersects(protected):
+        rect = QRect(position, size)
+        if not rect.intersects(protected) and not any(rect.intersects(other) for other in avoid):
             return position
     return None
 

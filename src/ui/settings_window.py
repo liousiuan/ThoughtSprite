@@ -1,10 +1,11 @@
 import re
+from datetime import date, timedelta
 
-from PySide6.QtCore import QSignalBlocker, QSize, Qt
+from PySide6.QtCore import QSignalBlocker, QSize, Qt, QTimer
 from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import (
     QButtonGroup, QCheckBox, QComboBox, QFrame, QHBoxLayout, QLabel, QMainWindow, QMessageBox, QPushButton,
-    QInputDialog, QScrollArea, QSlider, QStackedWidget, QVBoxLayout, QWidget,
+    QGridLayout, QInputDialog, QProgressBar, QScrollArea, QSlider, QSpinBox, QStackedWidget, QVBoxLayout, QWidget,
 )
 
 from src.adapters.uia_rules import safe_id
@@ -62,7 +63,7 @@ class SettingsWindow(QMainWindow):
         side.setFixedWidth(186)
         navigation = QVBoxLayout(side)
         navigation.setContentsMargins(16, 25, 16, 21)
-        navigation.setSpacing(7)
+        navigation.setSpacing(4)
         navigation.addWidget(label("ThoughtSprite", "Brand"))
         navigation.addWidget(label("桌面精灵"))
         navigation.addSpacing(18)
@@ -71,7 +72,8 @@ class SettingsWindow(QMainWindow):
         for index, (title, build) in enumerate((("通用", self.general), ("外观", self.appearance),
                                                ("动画", self.animation), ("环境感知", self.environment),
                                                ("星翼觉醒", self.awakening),
-                                               ("识别", self.recognition))):
+                                               ("识别", self.recognition), ("精灵档案", self.profile),
+                                               ("一起专注", self.focus_page))):
             nav = QPushButton(title, objectName="Nav", checkable=True)
             self.tabs.addButton(nav, index)
             navigation.addWidget(nav)
@@ -178,6 +180,16 @@ class SettingsWindow(QMainWindow):
         self.add_check(layout, "Codex 悬停任务卡片和结束提醒", "codex_task_feedback")
         self.add_check(layout, "待机动画", "idle")
         self.add_check(layout, "灵动陪伴（视线与自主待机）", "companion")
+        layout.addWidget(label("自主移动", "Section"))
+        roaming = QComboBox()
+        for title, key in (("固定位置", "fixed"), ("局部活动", "local"), ("自由探索 · 巡游、坐姿与探头", "free")):
+            roaming.addItem(title, key)
+        roaming.setAccessibleName("自主移动")
+        roaming.setCurrentIndex(roaming.findData(self.settings["roaming"]))
+        roaming.currentIndexChanged.connect(lambda _: self.settings.set("roaming", roaming.currentData()))
+        layout.addWidget(roaming)
+        self.controls["roaming"] = roaming
+        self.add_check(layout, "物理拖拽 · 松手惯性与边缘回弹", "physics")
         self.add_check(layout, "角色个性与专属待机动作", "personality")
         self.add_check(layout, "触碰互动（摸头、戳脸、局部轻颤、比心与拖拽）", "touch")
         self.add_check(layout, "同步打字（只感知键盘活动频率）", "sync_typing")
@@ -187,6 +199,197 @@ class SettingsWindow(QMainWindow):
         self.add_check(layout, "轻量模式", "low_power")
         self.add_slider(layout, "动画速度", "speed", 50, 160)
         self.add_slider(layout, "特效强度", "intensity", 0, 100)
+
+    def profile(self, layout):
+        self.profile_index = self.stack.count()
+        dialogue = self.controller.dialogue
+        top = QHBoxLayout()
+        self.identity_label = label("", "Brand")
+        top.addWidget(self.identity_label, 1)
+        top.addWidget(button("改昵称", self.rename_companion))
+        top.addWidget(button("聊一句", dialogue.request_chat, "Primary"))
+        layout.addLayout(top)
+        self.nature_label = label("")
+        layout.addWidget(self.nature_label)
+        grid = QGridLayout()
+        self.metrics = []
+        for i, title in enumerate(("陪伴天数", "活跃陪伴", "摸头次数", "Codex 完成")):
+            tile = QFrame()
+            tile.setStyleSheet("QFrame {background: #222646; border-radius: 9px;}")
+            box = QVBoxLayout(tile)
+            box.setContentsMargins(13, 9, 13, 10)
+            box.setSpacing(3)
+            box.addWidget(label(title))
+            value = label("", "Section")
+            box.addWidget(value)
+            self.metrics.append(value)
+            grid.addWidget(tile, i // 2, i % 2)
+        layout.addLayout(grid)
+        self.met_label = label("")
+        layout.addWidget(self.met_label)
+        self.add_check(layout, "开启自动对话与触摸回应", "dialogue")
+        rate = QComboBox()
+        for title, key in (("安静 · 问候和触摸回应", "quiet"), ("日常 · 闲聊间隔至少 30 分钟", "normal"),
+                           ("活泼 · 闲聊间隔至少 10 分钟", "lively")):
+            rate.addItem(title, key)
+        rate.setAccessibleName("主动对话频率")
+        rate.setCurrentIndex(rate.findData(self.settings["dialogue_rate"]))
+        rate.currentIndexChanged.connect(lambda _: self.settings.set("dialogue_rate", rate.currentData()))
+        layout.addWidget(rate)
+        self.controls["dialogue_rate"] = rate
+        self.add_check(layout, "在本机记录陪伴统计", "journal_enabled")
+        note = label("精灵隐藏或电脑空闲满 5 分钟后暂停计时。关闭统计会保留已有记录。")
+        note.setWordWrap(True)
+        layout.addWidget(note)
+        layout.addWidget(button("清空当前精灵的档案", self.clear_profile))
+        self.profile_timer = QTimer(self, interval=1000)
+        self.profile_timer.timeout.connect(self.update_profile)
+        self.stack.currentChanged.connect(self.update_profile)
+        dialogue.changed.connect(self.update_profile)
+        self.update_profile()
+
+    def update_profile(self):
+        if self.isVisible() and self.stack.currentIndex() == self.profile_index:
+            if not self.profile_timer.isActive():
+                self.profile_timer.start()
+        else:
+            self.profile_timer.stop()
+        dialogue = self.controller.dialogue
+        record = dialogue.record
+        profile = PROFILES[dialogue.name]
+        self.identity_label.setText(dialogue.display_name)
+        self.identity_label.setStyleSheet(f"color: {profile.accent}")
+        self.nature_label.setText(f"{CHARACTER_OPTIONS[dialogue.name]}    /    {profile.nature}    /    {dialogue.mood()}")
+        minutes = int(record.seconds // 60)
+        duration = f"{minutes // 60} 小时 {minutes % 60} 分" if minutes >= 60 else f"{minutes} 分 {int(record.seconds % 60)} 秒"
+        for widget, value in zip(self.metrics, (f"{record.days} 天", duration, f"{record.pets} 次", f"{record.tasks} 项")):
+            widget.setText(value)
+        self.met_label.setText(f"初次记录    {record.first or '暂无'}      最近陪伴    {record.last or '暂无'}")
+        self.controls["dialogue_rate"].setEnabled(self.settings["dialogue"])
+
+    def showEvent(self, event):
+        super().showEvent(event)
+        self.update_profile()
+        self.update_focus()
+
+    def focus_page(self, layout):
+        self.focus_index = self.stack.count()
+        focus = self.controller.focus
+        title = QHBoxLayout()
+        self.countdown = label("", "Brand")
+        title.addWidget(self.countdown,1)
+        self.go = button("开始专注", self.start_or_pause, "Primary")
+        self.stop = button("结束", focus.end)
+        title.addWidget(self.go)
+        title.addWidget(self.stop)
+        layout.addLayout(title)
+        self.progress = QProgressBar(textVisible=False)
+        self.progress.setFixedHeight(6)
+        self.progress.setRange(0,1000)
+        self.progress.setStyleSheet("QProgressBar {background:#34385c;border:none;border-radius:3px} QProgressBar::chunk {background:#baa6ff;border-radius:3px}")
+        layout.addWidget(self.progress)
+        options = QWidget()
+        self.options = options
+        row = QHBoxLayout(options)
+        row.setContentsMargins(0,0,0,0)
+        row.setSpacing(6)
+        self.length = QSpinBox(minimum=1,maximum=180,suffix=" 分")
+        self.length.setAccessibleName("自定义专注分钟数")
+        self.length.setValue(self.settings["focus_minutes"])
+        self.length.valueChanged.connect(lambda n: self.settings.set("focus_minutes",n))
+        for n in (25,45,60):
+            row.addWidget(button(str(n),lambda checked=False,m=n:self.length.setValue(m)))
+        row.addWidget(self.length)
+        row.addWidget(label("休息"))
+        rest = QSpinBox(minimum=0,maximum=60,suffix=" 分")
+        rest.setAccessibleName("休息分钟数，零为跳过")
+        rest.setValue(self.settings["break_minutes"])
+        rest.valueChanged.connect(lambda n:self.settings.set("break_minutes",n))
+        row.addWidget(rest)
+        layout.addWidget(options)
+        self.totals = label("", "Section")
+        self.totals.setWordWrap(True)
+        layout.addWidget(self.totals)
+        self.week_line = label("")
+        self.week_line.setWordWrap(True)
+        layout.addWidget(self.week_line)
+        grid = QGridLayout()
+        self.bars = []
+        for i,text in enumerate(("日期","近七日专注","轮次","Codex 完成")):
+            grid.addWidget(label(text),0,i)
+        grid.setColumnStretch(1,1)
+        for i in range(7):
+            bar = QProgressBar(textVisible=True)
+            bar.setFixedHeight(21)
+            bar.setStyleSheet("QProgressBar {background:#252a4c;border:none;color:white;text-align:center;border-radius:5px} QProgressBar::chunk {background:#6957a6;border-radius:5px}")
+            widgets = (label(""),bar,label(""),label(""))
+            for j,w in enumerate(widgets):
+                grid.addWidget(w,i+1,j)
+            self.bars.append(widgets)
+        layout.addLayout(grid)
+        note = label("提前结束仅保留实际专注时长。休息设为 0 可跳过。Codex 只统计启用档案记录后收到的成功完成事件。")
+        note.setWordWrap(True)
+        layout.addWidget(note)
+        layout.addWidget(button("清空工作统计", self.clear_focus))
+        focus.changed.connect(self.update_focus)
+        self.stack.currentChanged.connect(self.update_focus)
+        self.update_focus()
+
+    def start_or_pause(self):
+        focus = self.controller.focus
+        if focus.clock.phase == "idle":
+            focus.start(self.length.value())
+        else:
+            focus.toggle()
+
+    def clear_focus(self):
+        clock = self.controller.focus.clock
+        if QMessageBox.question(self,"清空工作统计","清空所有日期的番茄钟及工作统计？精灵档案不受影响。",
+                                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                                QMessageBox.StandardButton.No) == QMessageBox.StandardButton.Yes:
+            clock.days.clear()
+            clock.save()
+            self.update_focus()
+
+    def update_focus(self):
+        c = self.controller.focus.clock
+        idle = c.phase == "idle"
+        self.countdown.setText("番茄钟" if idle else c.caption)
+        self.options.setEnabled(idle)
+        self.go.setVisible(c.phase != "trophy")
+        self.go.setText("开始专注" if idle else "继续" if c.paused else "暂停")
+        self.stop.setEnabled(not idle)
+        self.stop.setText("跳过休息" if c.phase in ("tea","trophy") else "结束")
+        self.progress.setValue(0 if idle else round(1000*(1-c.left/c.total)))
+        today = date.today()
+        dates = [today-timedelta(days=i) for i in range(7)]
+        week = [c.stats(d) for d in dates]
+        maximum = max(60, max(row[0] for row in week))
+        def span(seconds):
+            m,s = divmod(int(seconds),60)
+            return f"{m//60}时{m%60}分" if m>=60 else f"{m}分{s:02}秒"
+        self.totals.setText(f"今日  {span(week[0][0])}    ·    完成 {week[0][1]} 轮    ·    连续 {c.streak(today)} 天")
+        self.week_line.setText(f"七日合计  {span(sum(v[0] for v in week))}    /    累计专注  {span(sum(v[0] for v in c.days.values()))}")
+        for day,(seconds,rounds,tasks),(tag,bar,count,work) in zip(dates,week,self.bars):
+            tag.setText("今天" if day==today else day.strftime("%m/%d"))
+            bar.setRange(0,int(maximum))
+            bar.setValue(int(seconds))
+            bar.setFormat(span(seconds))
+            count.setText(str(rounds))
+            work.setText(str(tasks))
+
+    def rename_companion(self):
+        dialogue = self.controller.dialogue
+        name, ok = QInputDialog.getText(self, "精灵昵称", "最多 12 个字符，留空恢复默认", text=dialogue.record.nickname)
+        if ok:
+            dialogue.rename(name)
+
+    def clear_profile(self):
+        dialogue = self.controller.dialogue
+        if QMessageBox.question(self, "清空档案", f"清空 {CHARACTER_OPTIONS[dialogue.name]} 的昵称和陪伴记录？",
+                                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                                QMessageBox.StandardButton.No) == QMessageBox.StandardButton.Yes:
+            dialogue.clear()
 
     def environment(self, layout):
         self.add_check(layout, "启用环境感知", "environment")

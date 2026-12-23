@@ -16,6 +16,8 @@ from src.services.settings import ROOT, Settings
 from src.services.window_tracker import WindowTracker
 from src.services.environment import Environment
 from src.ui.codex_work_panel import CodexCardItem
+from src.ui.companion_dialogue import Dialogue
+from src.ui.focus import Focus
 from src.ui.desktop_cleanup import DesktopCleanup
 from src.ui.diagnostics_window import DiagnosticsWindow
 from src.ui.overlay_window import AvatarOverlay
@@ -77,6 +79,8 @@ class Application(QObject):
             self.tracker.auto_connect = self.settings["auto_connect"]
         self.tray = TrayIcon(icon, self)
         self.environment = Environment(self) if track else None
+        self.dialogue = Dialogue(self, live=track)
+        self.focus = Focus(self)
         self.settings.changed.connect(self.setting_changed)
         self.app.aboutToQuit.connect(self.close)
         self.refresh_display()
@@ -231,6 +235,12 @@ class Application(QObject):
         self.worker.changed.set()
 
     def setting_changed(self, key):
+        if key in ("focus_minutes","break_minutes"):
+            return
+        if key in {"dialogue", "dialogue_rate", "journal_enabled", "character"}:
+            self.dialogue.reset()
+            if key != "character":
+                return
         if key.startswith("env") and self.environment:
             self.environment.refresh()
             if self.overlay.stage.companion:
@@ -275,10 +285,15 @@ class Application(QObject):
         if self.identity:
             self.state.remember(self.identity, evidence)
         self.refresh_display()
-        if ended and self.settings["codex_task_feedback"]:
-            labels = {"finished": "工作已结束", "interrupted": "工作已中断", "failed": "工作失败"}
-            for turn in ended:
-                self.overlay.codex_panel.notify(labels[turn.state], CodexCardItem(turn.title, thread=turn.thread))
+        labels = {"finished": "工作已结束", "interrupted": "工作已中断", "failed": "工作失败"}
+        for turn in ended:
+            if turn.state == "finished":
+                self.focus.task_done()
+            response = self.dialogue.completed() if turn.state == "finished" else ""
+            if self.settings["codex_task_feedback"]:
+                self.dialogue.dismiss()
+                item = CodexCardItem(turn.title, thread=turn.thread, response=response)
+                self.overlay.codex_panel.notify(labels[turn.state], item)
 
     def enable_effort_tracking(self):
         self.settings.set("uia", True)
@@ -336,6 +351,8 @@ class Application(QObject):
         return "Codex 工作动态", (CodexCardItem("当前没有检测到进行中的任务"),)
 
     def close(self):
+        self.focus.close()
+        self.dialogue.close()
         if self.environment:
             self.environment.close()
         self.cleanup.cancel()

@@ -5,6 +5,13 @@ import pytest
 FACE = (100, 100, 32)
 
 
+def test_pointer_jitter_near_face_does_not_turn_head():
+    actor = Companion(0)
+    for index in range(1, 20):
+        step(actor, index * .05, point=(100 + (-1)**index * 3, 102))
+        assert actor.head == actor.gaze == (0., 0.)
+
+
 @pytest.mark.parametrize("name", PROFILES)
 def test_personality_interrupts_and_cooldown(name):
     c = Companion(0, name)
@@ -105,6 +112,22 @@ def test_background_task_interrupts_sleep_without_user_input():
     assert step(c, 604, 604) == "sleep"
 
 
+@pytest.mark.parametrize("name", PROFILES)
+def test_head_lags_eyes_and_returns_without_snapping(name):
+    c = Companion(0, name)
+    step(c, .05, point=(180, 40))
+    assert 0 < c.head[0] < c.gaze[0]
+    assert c.gaze[1] < c.head[1] < 0
+    for i in range(2, 21):
+        step(c, .05*i, point=(180, 40))
+    assert c.head == pytest.approx((.8, -.6), abs=.02)
+    step(c, 1.05, point=(500, 100))
+    assert 0 < c.gaze[0] < c.head[0] < .8
+    for i in range(22, 44):
+        step(c, .05*i, point=(500, 100))
+    assert c.head == pytest.approx((0., 0.), abs=.005)
+
+
 def test_gaze_blink_and_pet_reversal():
     c = Companion(0)
     step(c, .1, point=(165, 100))
@@ -148,6 +171,19 @@ def _exercise(tmp_path):
     settings = Settings(QSettings(str(tmp_path / "test.ini"), QSettings.Format.IniFormat))
     root = ROOT / "assets/characters"
     registry = CharacterRegistry(root / "frost_dragon")
+    from src.avatar.companion_art import expression, eyes
+    for level in (1, 2):
+        form = registry[level]
+        actor = Companion(0)
+        # Neutral expressions preserve the painted eyes pixel for pixel.
+        assert expression(form.image, level, actor, 1).toImage() == form.image.toImage()
+        lx, ly, rx, ry, *_ = eyes("chatgpt", level)
+        for x, y in ((lx, ly), (rx, ry)):
+            iris = form.image.toImage().pixelColor(x, y)
+            assert iris.alpha() > 230 and iris.blue() > iris.red()
+        actor.lid = 1.
+        assert expression(form.image, level, actor, 1).toImage() != form.image.toImage()
+        assert len(form.poses) == 12
     window = AvatarOverlay(app, registry, settings)
     window.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen)
     window.resize(302, 364)
@@ -166,8 +202,7 @@ def _exercise(tmp_path):
         for level in range(1, 7):
             stage.set_level(level, False)
             for key in POSES + SPECIAL:
-                frame, ratio = pose_frame(registry.companion_dir / f"level-{level:02}.png",
-                                          level, key, registry[level].pivot[1])
+                frame, ratio = pose_frame(registry.companion_dir, level, key, registry[level].pivot[1])
                 assert frame.image.hasAlphaChannel() and ratio > 0
                 if key == "typing":
                     assert tapping(frame.image, level, 1).toImage() != tapping(frame.image, level, -1).toImage()
@@ -202,7 +237,7 @@ def _exercise(tmp_path):
                 assert closed.toImage() != expression(form.image, level, actor, 1.).toImage()
                 seen = set()
                 for key in POSES + SPECIAL:
-                    frame, ratio = pose_frame(pack.companion_dir / f"level-{level:02}.png", level, key, form.pivot[1])
+                    frame, ratio = pose_frame(pack.companion_dir, level, key, form.pivot[1])
                     assert frame.image.hasAlphaChannel() and ratio > 0
                     assert frame.image.cacheKey() not in seen
                     seen.add(frame.image.cacheKey())

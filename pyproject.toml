@@ -1,6 +1,6 @@
 [project]
 name = "thoughtsprite-desktop"
-version = "0.9.3"
+version = "0.9.13"
 description = "A local avatar companion for the official ChatGPT Windows client"
 requires-python = ">=3.12,<3.15"
 

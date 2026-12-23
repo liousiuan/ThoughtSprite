@@ -4,9 +4,8 @@ import threading
 from PySide6.QtCore import QTimer
 
 from src.avatar.characters import CHARACTER_OPTIONS, DEFAULT_CHARACTER
-from src.avatar.companion_art import POSES, pose_frame
-from src.avatar.personality import SPECIAL
-from src.avatar.ambience import ART
+from src.avatar.companion import Companion
+from src.avatar.companion_art import ALL_POSES, eyes, expression, pose_frame
 from src.services.awakening import AwakeningFrame, AwakeningPhase
 from src.services.optimization import optimize
 from src.services.environment import EnvironmentWorker, SENSORS
@@ -17,18 +16,30 @@ def check_pack(pack):
                 {"wave", "jump-tuck", "think", "turn-back", "bow", "wings-open"})
     if not pack.companion_dir:
         return False
+    actor = Companion(0, pack.character)
     for level, form in pack.forms.items():
         if not form.image.hasAlphaChannel() or not required <= form.poses.keys():
             return False
-        path = pack.companion_dir / f"level-{level:02}.png"
-        if not all(pose_frame(path, level, key, form.pivot[1]) for key in POSES + SPECIAL + ART):
+        actor.head = (-.8, -.6)
+        left = expression(form.image, level, actor, 1.).toImage()
+        actor.head = (.8, .6)
+        right = expression(form.image, level, actor, 1.).toImage()
+        _, ly, _, ry, _, _, r = eyes(pack.character, level)
+        hair = int(min(ly, ry) - .36 * r)
+        body = int(max(ly, ry) + 1.1 * r)
+        if (left.copy(0, 0, left.width(), hair) == right.copy(0, 0, right.width(), hair)
+                or left.copy(0, body, left.width(), left.height()-body)
+                != right.copy(0, body, right.width(), right.height()-body)):
+            return False
+        if not all(pose_frame(pack.companion_dir, level, key, form.pivot[1]) for key in ALL_POSES):
             return False
     return True
 
 
 def run_self_test(app, controller, report_path):
     window = controller.show_showcase()
-    controller.show_settings()
+    settings_window = controller.show_settings()
+    controller.dialogue.open_profile()
     controller.show_diagnostics()
     controller.manual(6)
     uia_result = []
@@ -71,11 +82,23 @@ def run_self_test(app, controller, report_path):
         sampled = any(s.cpu is not None for s in samples)
         network = any(s.online is not None for s in samples)
         audio = any(p is not None for p in peaks)
-        complete = sampled and levels_ok and poses_ok and motion_ok and readings_ok and uia_result == ["UI Automation COM"]
+        dialogue = controller.dialogue
+        dialogue.request_chat()
+        dialogue.tick()
+        speech_ok = (settings_window.stack.currentIndex() == settings_window.profile_index
+                     and dialogue.panel.isVisible() and bool(dialogue.panel.details.text()))
+        focus = controller.focus
+        focus.end()
+        focus.start(25)
+        focus.toggle()
+        focus_ok = focus.clock.paused and controller.overlay.stage.focus is focus.clock
+        focus.end()
+        complete = (focus_ok and speech_ok and sampled and levels_ok and poses_ok and motion_ok and readings_ok
+                    and uia_result == ["UI Automation COM"])
         status = "OK" if complete else "FAILED"
         report_path.write_text(
             f"{status}: five characters with six RGBA forms each, three Qt windows, manual state; "
-            f"gesture poses={poses_ok}, awakening render={motion_ok}, Windows readings={readings_ok}; "
+            f"focus={focus_ok}, dialogue={speech_ok}, gesture poses={poses_ok}, awakening render={motion_ok}, Windows readings={readings_ok}; "
             f"CPU sampled={sampled}, network available={network}, output meter available={audio}; {', '.join(uia_result)}",
             encoding="utf-8")
         app.exit(0 if complete else 1)

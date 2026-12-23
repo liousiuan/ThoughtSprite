@@ -1,28 +1,61 @@
 # ThoughtSprite Desktop
 
-ThoughtSprite 是一个 Windows 桌面精灵。角色默认常驻桌面并置顶，只要 ThoughtSprite 仍在运行，退出 ChatGPT 或 Codex 后也可以继续互动。
+一只住在 Windows 桌面上的精灵。写代码时，它可以显示 Codex 的任务进度，也可以陪你计时专注。关掉 ChatGPT 和 Codex 后，只要 ThoughtSprite 还在运行，精灵就能继续陪伴你。
 
-- **五种桌面形象**。默认是 ChatGPT，也可选择 Claude、Grok、DeepSeek 和 Gemini。每种形象都有六个等级。
-- **Codex 任务提示**。精灵会在工作时思考，悬停可查看各任务的最新进度，点击任务或结束提醒可跳转到对应对话。
-- **桌面互动**。角色可以拖拽，支持点击动作、长按「星翼觉醒」和经确认后将桌面文件移入回收站。
+**v0.9.13 · Windows x64**　[下载安装包（MSI）](https://github.com/liousiuan/ThoughtSprite/releases/download/v0.9.13/ThoughtSpriteDesktop-0.9.13-windows-x64.msi) · [下载便携版（ZIP）](https://github.com/liousiuan/ThoughtSprite/releases/download/v0.9.13/ThoughtSpriteDesktop-0.9.13-windows-x64.zip) · [发行说明与校验值](https://github.com/liousiuan/ThoughtSprite/releases/tag/v0.9.13)
 
-## 运行 Windows 发行版
+![银霜龙族从左到右的六个形态：萌芽、初识、凝思、觉醒、超越、神谕](docs/screenshots/forms-0913.png)
 
-**[下载 ThoughtSprite 0.9.3（Windows x64 ZIP）](https://github.com/liousiuan/ThoughtSprite/releases/download/v0.9.3/ThoughtSpriteDesktop-0.9.3-windows-x64.zip)** · [查看发布说明](https://github.com/liousiuan/ThoughtSprite/releases/tag/v0.9.3)
+## 安装与首次使用
 
-升级前先从系统托盘退出旧版 ThoughtSprite。解压下载的 ZIP，双击其中的 `ThoughtSpriteDesktop.exe`。请保留同目录下的 `_internal`。发行版包含运行时，机器上可以没有 Python。
+升级前请先从系统托盘退出旧版。两个版本都包含 Python 运行环境，选一个即可。
 
-1. 启动后精灵会显示在桌面上。ThoughtSprite 图标位于 Windows 系统托盘，也可能在折叠区。可在 **设置 → 通用** 调整 **未打开 ChatGPT 时显示精灵** 和 **始终置顶**。
-2. 从托盘打开 **角色展示**。选择 **手动预览** 后，滑块可切换萌芽、初识、凝思、觉醒、超越和神谕。
-3. 从托盘的 **切换角色形态** 选择六档之一，把该形态应用到桌面悬浮窗。退出 Codex 后，精灵留在原位。Codex 在后台运行时，精灵仍会跟踪本地任务。
-4. 左键轻点轮换跳跃、转圈和鞠躬，拖动会保存位置。按住精灵约 0.8 秒触发 **星翼觉醒**。提前松手会平滑取消蓄力，触发后会自动完成展翼、垂直升空、悬停反馈及降落。也可以在精灵右键菜单选择 **星翼觉醒 · 一键加速**。托盘的 **角色鼠标互动** 控制点击穿透，**编辑角色位置** 支持滚轮缩放及 `Ctrl` 加滚轮调整透明度。
-5. 如需追踪档位，从托盘打开 **诊断**，点 **启用并重新识别思考档位**。回到 ChatGPT 切换两个档位，检查角色是否改变，以及诊断是否显示 **自动识别 · UI Automation**。
+| 版本 | 使用方法 |
+| --- | --- |
+| MSI 安装版 | 双击安装到当前 Windows 用户，在开始菜单搜索 **ThoughtSprite Desktop**。卸载时从 Windows 设置的应用列表中移除。 |
+| ZIP 便携版 | 完整解压，打开 `ThoughtSpriteDesktop` 文件夹，双击 `ThoughtSpriteDesktop.exe`。请保留旁边的 `_internal` 文件夹。 |
 
-如需随 ChatGPT 启动，打开托盘 **打开设置 → 通用**，勾选 **随 ChatGPT 启动**。Windows 登录后，后台助手会等待官方 ChatGPT 桌面窗口出现，再启动桌面精灵。若本次已手动从托盘退出精灵，助手等到下一次 ChatGPT 桌面会话才再启动。
+发行文件未做代码签名。请从本仓库的 [Releases](https://github.com/liousiuan/ThoughtSprite/releases) 下载，可以用 `Get-FileHash .\文件名 -Algorithm SHA256` 对照发布页的 `SHA256SUMS.txt`。
 
-## 0.9.3 新体验
+第一次启动后，**右键精灵**就能打开互动菜单。想调整外观或恢复鼠标互动，请右键任务栏通知区域的 ThoughtSprite 图标。如果没看到图标，先展开托盘折叠区。
 
-五位精灵的六个等级都支持以下互动。想先看看效果，可以右键精灵，选择 **环境感知 · 体验** 或 **灵动陪伴 · 体验**。下图均由程序渲染，展示 Lv.4 的动作。
+- 从 **角色形象** 选择 ChatGPT、Claude、Grok、DeepSeek 或 Gemini。每位角色都有六种形态。打开 **角色展示** 可以先预览，选择 **切换角色形态** 会锁定桌面上的等级。
+- 拖动精灵可以保存位置。打开托盘的 **编辑角色位置** 后，滚轮调整大小，按住 `Ctrl` 滚动调整透明度。完成后退出编辑模式。
+- 想让精灵随思考档位变化，请开启 **自动跟随模式**。识别不到时，打开 **诊断 → 启用并重新识别思考档位**，再回到客户端切换档位。[查看档位映射与诊断](#识别状态)
+
+## 从 v0.9.3 升级后可以试什么
+
+### 聊一句，或让精灵出去走走
+
+![新版右键菜单，右侧依次演示巡游、坐姿、探头和悬空](docs/screenshots/menu-0913.png)
+
+**聊一句** 会触发一条角色台词。打开 **精灵档案** 可以改昵称、查看陪伴天数和摸头次数，也能把主动对话调成安静、日常或活泼。五个角色分别保存档案。台词由本地事件触发，无需模型 API。[档案记录范围](docs/COMPANION-094.md)
+
+选择 **自由探索**，让精灵绕一小圈、去任务栏坐坐，或者从屏幕边缘探头。选择 **回到原位** 可以提前结束。默认位置固定，想让它空闲时自己出发，可在 **设置 → 动画 → 自主移动** 选择局部活动或自由探索。这里也能关闭拖动后的滑行与回弹。[探索和拖拽](docs/COMPANION-095.md)
+
+### 开始一轮专注
+
+![精灵伏案书写，完成后举起星杯，再捧杯休息。脚下显示倒计时和进度环](docs/screenshots/focus-0913.png)
+
+右键精灵或托盘图标，选择 **一起专注 → 专注 25 分钟**。也可选 45 或 60 分钟。在 **设置 → 一起专注** 自定义时长、设置休息时间或查看近七天统计。
+
+专注期间精灵会暂停自主探索和主动闲聊，Codex 任务提醒照常显示。提前结束会保留实际专注时长。锁屏或退出后，未完成的计时需要手动继续。[计时与统计规则](docs/COMPANION-096.md)
+
+### 同时查看精灵对话和 Codex 进度
+
+![演示数据：精灵右侧显示一句对话，下方显示两项 Codex 任务的最新进度](docs/screenshots/codex-0913.png)
+
+鼠标停在精灵身上，工作卡会优先显示在脚下，避开已有的对话气泡。下方空间不足时会另找位置。任务较多可以滚动，点击带链接的任务或结束提醒即可回到对应的 Codex 对话。图中使用演示任务。
+
+精灵从本机 Codex Desktop 的会话索引和运行记录读取任务状态。没有可读记录时，会参考可见输入区的按钮。看到「最近一次检测为工作中」表示仍在等待确认。只有读到明确的结束事件才会弹出结束提醒，多条提醒依次显示，每条约 7 秒。可在 **设置 → 动画** 分别关闭自动思考和任务卡片。
+
+### 看看银霜龙族的新动作
+
+![上排为一级萌芽，下排为二级初识，展示待机、眨眼、思考、挥手、打字、鼓腮、飞行和喝茶](docs/screenshots/actions-0913.png)
+
+ChatGPT 的一级和二级重新绘制了立绘和配套动作。移动鼠标可以看到视线跟随，靠近脸部时的小幅抖动会被忽略，高等级的转头更轻。轻点精灵轮换跳跃、转圈和鞠躬，也能用 **表演动作** 直接选择。
+
+## 更多互动
 
 ### 环境感知
 
@@ -45,7 +78,7 @@ ThoughtSprite 是一个 Windows 桌面精灵。角色默认常驻桌面并置顶
 
 ### 灵动陪伴
 
-![ChatGPT 精灵从左到右依次敲键盘、阅读、入睡、伸懒腰和比心](docs/screenshots/interaction-093.png)
+右键精灵打开 **日常互动** 或 **环境感知**，可以直接预览对应动作。
 
 - **靠近和触碰**　精灵会看向附近的鼠标。来回轻扫头发可以摸头，点脸颊会鼓腮，双击会比心。
 - **一起打字**　连续输入时，精灵跟着敲键盘。程序只感知键盘活动的时间和频率，不读取键码或输入文字。
@@ -65,13 +98,7 @@ ThoughtSprite 是一个 Windows 桌面精灵。角色默认常驻桌面并置顶
 
 [查看各形象的触碰区域和待机时机](docs/COMPANION-092.md)
 
-## 角色形象
-
-1. 在 **设置 → 外观 → 角色形象** 中选择，或右键点 ThoughtSprite 托盘图标，再打开 **角色形象** 菜单。选择会立即生效并自动保存。
-2. **角色形象** 决定人物，**切换角色形态** 用于手动锁定人物的等级。想让人物继续按 ChatGPT 或 Codex 的档位进化，请保持 **自动跟随模式**。
-3. 右键点精灵可播放动作。左键轻点轮换跳跃、转圈和鞠躬，长按约 0.8 秒触发星翼觉醒。Claude、Grok、DeepSeek 和 Gemini 的每个等级都拥有专属的挥手、跳跃、托腮思考、转圈、鞠躬和星翼觉醒动作图。
-
-### 新形象图集
+### 其他四位角色的六级形态
 
 | Claude | Grok |
 | --- | --- |
@@ -83,41 +110,9 @@ ThoughtSprite 是一个 Windows 桌面精灵。角色默认常驻桌面并置顶
 
 其余等级的动作图按角色与等级命名，见 [全等级动作图目录](assets/concepts/ai-characters/level-actions)。
 
-## 实机截图
-
-截图来自 Windows 上运行的 ThoughtSprite 0.7.8。任务卡片和结束提醒使用演示数据。
-
-### 桌面精灵
-
-![桌面上的 ThoughtSprite 精灵，当前形态为 Lv.5 超越](docs/screenshots/desktop-sprite.png)
-
-### Codex 任务卡片
-
-![悬停精灵后显示两项 Codex 任务的标题和最新进度](docs/screenshots/codex-tasks.png)
-
-### 任务结束提醒
-
-![精灵旁的工作已结束提醒，提示点击查看对应对话](docs/screenshots/codex-completion.png)
-
-### 六种等级的动作预览
-
-| Lv.1 萌芽 · 挥手 | Lv.2 初识 · 跳跃 |
-| --- | --- |
-| ![Lv.1 萌芽笑着挥手](docs/screenshots/lv1-wave.png) | ![Lv.2 初识腾空屈膝](docs/screenshots/lv2-jump.png) |
-| **Lv.3 凝思 · 托腮思考** | **Lv.4 觉醒 · 转圈** |
-| ![Lv.3 凝思托腮思考](docs/screenshots/lv3-think.png) | ![Lv.4 觉醒转身露出背面](docs/screenshots/lv4-spin.png) |
-| **Lv.5 超越 · 鞠躬** | **Lv.6 神谕 · 星翼觉醒** |
-| ![Lv.5 超越低头鞠躬](docs/screenshots/lv5-bow.png) | ![Lv.6 神谕展开星翼升空](docs/screenshots/lv6-ascend.png) |
-
-## 角色动作和等级标签
-
-精灵右键菜单可直接播放挥手、庆祝和托腮思考。精灵会根据 Codex Desktop 的本地任务状态播放思考动作，最小化窗口后仍会继续跟踪。悬停在角色身上会在旁边列出每项任务的标题和 Codex 最近发布的进度消息。可滚动列表，点击任一任务跳到对应的对话。多个任务结束或中断后，提醒按顺序弹出，每条显示约 7 秒。点击提醒会打开对应对话并进入下一条提醒。 [Codex 桌面对话链接](https://learn.chatgpt.com/docs/app/commands#chats)
-
-任务信息取自本机 Codex Desktop 的会话索引和运行记录。若任务没有可读的本地记录，精灵会用可见的输入区按钮判断工作状态，最小化后保留上一次判断。结束弹窗需要明确的本地结束事件。可在 **设置 → 动画** 分别关闭自动思考和任务卡片提醒。**托盘 → 显示等级标签** 可立即控制精灵下方的等级显示，也可在 **设置 → 外观** 调整。
-
 ## 星翼觉醒
 
-在 **设置 → 星翼觉醒** 可以分别配置三项操作。
+按住精灵约 0.8 秒，或右键选择 **星翼觉醒 · 加速**。精灵会展翼升空，显示结果后自动降落。以下三项操作在 **设置 → 星翼觉醒** 中分别配置。
 
 - **减少精灵的待机重绘** 默认开启。触发后，将本次运行中精灵的待机重绘间隔从 33 ms 调整为 50 ms。待机悬浮仍可播放。已开启轻量模式时，待机动画本来就已暂停，这项操作没有额外收益。
 - **整理精灵自己的旧临时文件** 默认关闭。只处理本地应用数据目录下 ThoughtSprite 专用临时目录中，存在至少七天、带符合规则的文件名和应用文件头的闲置临时文件。面板显示实际清理的文件和字节数。
@@ -125,9 +120,11 @@ ThoughtSprite 是一个 Windows 桌面精灵。角色默认常驻桌面并置顶
 
 精灵独立常驻时也可以触发觉醒。 [星翼觉醒动态预览](assets/previews/starwing-awakening.webp)
 
-## 桌面文件清理与档位
+## 桌面文件清理
 
-清理桌面文件时，右键精灵，选 **清理桌面文件…**，再左键点击桌面上的单个文件。精灵旁会打开独立的 **「是这个文件吗？」** 弹窗。核对完整路径并点 **移到回收站** 后，精灵会画出法阵，星光飞向文件，命中时再次核验文件身份并尝试移入回收站。取消、超时或文件发生变化都会结束操作。此功能只处理 Windows 桌面上的普通文件。 [施法预览](assets/previews/cleanup-spell.webp) · [Qt 回收站接口](https://doc.qt.io/qt-6/qfile.html#moveToTrash)
+清理桌面文件时，右键精灵，选 **桌面工具 → 清理桌面文件…**，再左键点击桌面上的单个文件。精灵旁会打开独立的 **「是这个文件吗？」** 弹窗。核对完整路径并点 **移到回收站** 后，精灵会画出法阵，星光飞向文件，命中时再次核验文件身份并尝试移入回收站。取消、超时或文件发生变化都会结束操作。此功能只处理 Windows 桌面上的普通文件。 [施法预览](assets/previews/cleanup-spell.webp) · [Qt 回收站接口](https://doc.qt.io/qt-6/qfile.html#moveToTrash)
+
+## 思考档位与自动跟随
 
 在 Work 或桌面 Codex 中，程序可从输入区按钮的 `GPT-6.2 Sol Ultra` 这类无障碍名称直接识别档位，浮层关闭也可以读取。若客户端仅在 **选择推理强度** 浮层打开时公开档位，关闭后会保留最后一次已确认的读数。
 
@@ -142,7 +139,7 @@ ThoughtSprite 是一个 Windows 桌面精灵。角色默认常驻桌面并置顶
 
 设置顶部同时显示识别到的档位和角色等级。隐藏可选档位后，剩余档位沿用各自的默认等级。 [OpenAI Work 和 Codex 说明](https://help.openai.com/en/articles/20001275-chatgpt-work-and-codex)
 
-Windows 10 22H2 x64 上已验证构建、启动和原生测试窗口。已在官方桌面客户端实测读取关闭浮层后的 `GPT-6.2 Sol Ultra`。设置保存在当前用户的 `HKCU\Software\ThoughtSprite\Desktop`。随 ChatGPT 启动和登录 Windows 后自动启动都默认关闭，可以分别设置。移动发行目录后，重新关闭并开启对应的启动选项以更新路径。卸载前可在设置关闭两个启动选项，然后退出托盘程序并移除发行目录。
+Windows 10 22H2 x64 上已验证构建、启动和原生测试窗口。已在官方桌面客户端实测读取关闭浮层后的 `GPT-6.2 Sol Ultra`。设置保存在当前用户的 `HKCU\Software\ThoughtSprite\Desktop`。随 ChatGPT 启动和登录 Windows 后自动启动都默认关闭，可以分别设置。移动发行目录后，重新关闭并开启对应的启动选项以更新路径。卸载前可在设置关闭两个启动选项，然后退出托盘程序并卸载 MSI 或移除便携版目录。
 
 ## 识别状态
 
@@ -168,9 +165,14 @@ py -3.12 -m venv .venv
 .\.venv\Scripts\python.exe scripts\build_windows.py --zip
 ```
 
-构建输出为 `dist/ThoughtSpriteDesktop/`。工作区提供的是附件 PNG，原件保存在 `assets/original/reference.png`。运行 `scripts/process_characters.py` 可重新裁切、抠图并生成预览。素材配置是 `assets/characters/frost_dragon/character.json`。在发行目录，可把完整素材目录放到 EXE 旁的 `assets/characters/frost_dragon/` 覆盖内置素材。
+构建脚本输出 `dist/ThoughtSpriteDesktop/` 和带版本号的 ZIP。要额外生成当前用户的 MSI，将 WiX Toolset 3.14 的二进制文件解压到 `build/wix314/`，再运行以下命令。
 
-- [默认 ChatGPT 的六形态预览](assets/previews/six-forms.png)
+```powershell
+.\.venv\Scripts\python.exe scripts\build_msi.py --wix build\wix314
+```
+
+角色配置在 `assets/characters/frost_dragon/character.json`。前两级使用 `silver-1.png` 和 `silver-2.png` 以及相应的动作图集。早期的 `scripts/process_characters.py` 使用旧版参考图，重新裁切时请指定独立输出目录。发行版允许在 EXE 旁放置完整的 `assets/characters/frost_dragon/` 覆盖内置素材。
+
 - [动作图集与生成提示](docs/MOTION_ART.md)
 - [架构](docs/ARCHITECTURE.md)
 - [UI Automation 诊断与实机验证](docs/UIA_ADAPTER.md)

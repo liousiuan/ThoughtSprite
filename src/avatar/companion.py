@@ -17,6 +17,7 @@ class Companion:
         self.last = now
         self.blink_at = now + random.uniform(2, 4)
         self.gaze = (0., 0.)
+        self.head = (0., 0.)
         self.lid = self.joy = self.stroke = self.direction = 0.
         self.point = None
         self.pet_until = self.wake_until = self.demo_until = 0.
@@ -67,14 +68,14 @@ class Companion:
             return SPECIAL[(self.slot - 1) % 2]
         return None
 
-    def step(self, now, idle, point, face, thinking=False, typing=True, sleep=True, touch=True, personality=True):
+    def step(self, now, idle, point, face, thinking=False, typing=True, sleep=True, touch=True, personality=True, focus=None):
         dt = min(.15, max(0., now - self.last))
         self.last = now
         self.touch.update(now)
         x, y, radius = face
         dx, dy = point[0] - x, point[1] - y
         distance = math.hypot(dx, dy)
-        close = distance < max(190, radius * 7)
+        reach = max(190, radius * 7)
         head = abs(dx) < radius and -1.5 * radius < dy < -.15 * radius
         if head and touch and self.point:
             delta = point[0] - self.point[0]
@@ -91,7 +92,7 @@ class Companion:
         happy = touch and self.pet_until > now
         writing = typing and now - self.key_time < .85 and self.pulses >= 3
         demo = self.demo if now < self.demo_until else None
-        resting = demo == "sleep" or (not demo and sleep and idle >= 300 and not thinking and not writing)
+        resting = demo == "sleep" or (not focus and not demo and sleep and idle >= 300 and not thinking and not writing)
         if self.resting and not resting and (sleep or self.demo == "sleep") and not thinking:
             self.wake_until = now + 1.65
         if thinking and not demo:
@@ -105,7 +106,7 @@ class Companion:
             self.read_until = idle + random.uniform(18, 32)
             self.next_read = self.read_until + random.uniform(15, 30)
         pose = None
-        free = not (resting or thinking or demo or writing or happy or self.touch.action or now < self.wake_until)
+        free = not (focus or resting or thinking or demo or writing or happy or self.touch.action or now < self.wake_until)
         cue = self.ambience.step(now, free)
         activity = self.idle_activity(idle, personality and free and not self.ambience.active)
         if self.touch.action:
@@ -114,6 +115,8 @@ class Companion:
             pose = demo
         elif self.ambience.demo:
             pose = cue
+        elif focus and not happy:
+            pose = "typing" if writing and focus == "study" else focus
         elif resting:
             pose = "sleep"
         elif now < self.wake_until:
@@ -140,14 +143,22 @@ class Companion:
         t = min(1., (now - self.changed) / fade)
         self.mix = t * t * (3 - 2 * t)
         self.phase += dt * max(3., min(7., self.rate * .65)) * math.pi
-        focus = max(40., distance)
-        target = (dx / focus, dy / focus) if close and idle < 15 else (0., 0.)
+        # Fade at the tracking boundary and ignore tiny movements near the nose.
+        edge = min(1., max(0., (reach - distance) / (.25 * reach)))
+        dead = max(4., radius * .12)
+        travel = min(1., max(0., distance - dead) / max(44., radius * 1.55))
+        gain = edge * edge * (3 - 2 * edge) * travel / max(1., distance)
+        target = (dx * gain, dy * gain) if idle < 15 else (0., 0.)
         if idle >= 15 and not pose:
             target = (.65 * math.sin(now * .93), .4 * math.cos(now * .72))
         pace = self.profile.pace if personality else 1.
         if self.ambience.beat > .02 and pose is None and not happy:
             target = (.85 * math.sin(now * 4.5), self.ambience.beat)
-        self.gaze = tuple(a + (b - a) * (1 - math.exp(-dt * 10 * pace)) for a, b in zip(self.gaze, target))
+        self.gaze = tuple(a + (b - a) * (1 - math.exp(-dt * 14 * pace)) for a, b in zip(self.gaze, target))
+        # The neck follows the eyes with inertia. Keep idle glances subtle.
+        amount = 0. if pose or happy else .28 if idle >= 15 or self.ambience.beat > .02 else 1.
+        follow = 1 - math.exp(-dt * 6.5 * pace)
+        self.head = tuple(a + (b * amount - a) * follow for a, b in zip(self.head, self.gaze))
         self.joy += (float(happy) - self.joy) * (1 - math.exp(-dt * 12))
         age = now - self.blink_at
         if age > .2:

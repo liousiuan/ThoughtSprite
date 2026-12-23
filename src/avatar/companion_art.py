@@ -3,42 +3,49 @@ import json
 import math
 from functools import lru_cache
 
+from PIL import Image
 from PySide6.QtCore import QPointF, QRectF, Qt
-from PySide6.QtGui import QColor, QLinearGradient, QPainter, QPainterPath, QPen, QPixmap
+from PySide6.QtGui import QColor, QImage, QPainter, QPainterPath, QPen, QPixmap, QRadialGradient
 
 from src.avatar.characters import Frame
 from src.avatar.touch import WINGS
 from src.avatar.personality import FACES, SPECIAL
 from src.avatar.ambience import ART
+from src.services.focus import ART as FOCUS
 
 # Left and right eye centres, half width, half height, hair radius.
 EYES = {
-    1: (89, 138, 150, 135, 17, 8, 73),
-    2: (115, 124, 163, 121, 13, 6, 60),
+    1: (98, 134, 150, 132, 12, 11, 69),
+    2: (118, 123, 165, 121, 11, 10, 62),
     3: (126, 109, 167, 107, 11, 6, 51),
     4: (164, 87, 196, 84, 8.5, 4.7, 40),
     5: (215, 151, 243, 149, 7, 4, 36),
     6: (265, 161, 293, 159, 7.5, 4, 37),
 }
-# Atlas split, standing baseline, sleep top/base, stretch base, fingertips.
+SILVER_ROWS = {
+    1: ((195, 194, 193, 191), 345, 336),
+    2: ((186, 184, 184, 182), 340, 332),
+}
+# Atlas split, standing baseline, sleep top/base and stretch base.
 LAYOUT = {
-    1: (593, 569, 624, 1170, 1195, 283, 375, 361),
-    2: (604, 580, 685, 1177, 1207, 266, 367, 321),
-    3: (598, 573, 682, 1180, 1235, 297, 360, 292),
-    4: (570, 556, 643, 1131, 1188, 295, 348, 243),
-    5: (607, 577, 663, 1184, 1221, 283, 343, 256),
-    6: (622, 594, 671, 1205, 1239, 293, 335, 280),
+    3: (598, 573, 682, 1180, 1235),
+    4: (570, 556, 643, 1131, 1188),
+    5: (607, 577, 663, 1184, 1221),
+    6: (622, 594, 671, 1205, 1239),
 }
 TOUCH = ("pout", "carry", "heart")
 POSES = ("typing", "read", "sleep", "stretch") + TOUCH
-# Row bounds, horizontal anchors, and hem baselines per atlas column.
+# Sheet, row bounds, horizontal anchors and hem baselines per atlas column.
 TOUCH_ROWS = {
-    1: (0, 446, (285, 775, 1253), (435, 434, 435)),
-    2: (446, 1024, (285, 775, 1253), (996, 981, 996)),
-    3: (0, 443, (292, 770, 1246), (433, 427, 433)),
-    4: (443, 1024, (292, 770, 1246), (999, 975, 999)),
-    5: (0, 485, (263, 769, 1274), (471, 473, 471)),
-    6: (485, 1024, (263, 769, 1274), (1001, 994, 1001)),
+    3: (3, 0, 443, (292, 770, 1246), (433, 427, 433)),
+    4: (3, 443, 1024, (292, 770, 1246), (999, 975, 999)),
+    5: (5, 0, 485, (263, 769, 1274), (471, 473, 471)),
+    6: (5, 485, 1024, (263, 769, 1274), (1001, 994, 1001)),
+}
+# Sheet, column, horizontal anchor within column, standing height.
+STAR_COLUMNS = {
+    3: (1, 2, 221, 478), 4: (4, 0, 267, 445),
+    5: (4, 1, 246, 465), 6: (4, 2, 249, 478),
 }
 
 
@@ -56,58 +63,91 @@ def eyes(character, level):
     return FACES[character][level-1] if character in FACES else EYES[level]
 
 
-@lru_cache(maxsize=10)
-def pose_frame(path, level, key, height):
-    if key in ART or path.parent.parent.name in FACES:
-        directory = path.parent
-        filename = "environment.json" if key in ART else "layout.json"
+TRAVEL = ("travel", "sit", "peek", "lift")
+DAILY = POSES + SPECIAL + ART
+ACTIVITIES = TRAVEL + FOCUS
+ALL_POSES = DAILY + ACTIVITIES
+SHEETS = {key: group for group, poses in (("environment", ART), ("travel", TRAVEL), ("focus", FOCUS))
+          for key in poses}
+
+
+def silver_pose(directory, level, key, height):
+    """The first two frost dragon forms use dedicated four-column sheets."""
+    if key in DAILY:
+        row, col = divmod(DAILY.index(key), 4)
+        sheet = atlas(directory / f"silver-{level}.png")
+        if sheet.size().toTuple() != (1448, 1086):
+            return None
+        image = sheet.copy(col * 362, row * 362, 362, 362)
+        centers, feet, extent = SILVER_ROWS[level]
+        center, scale = centers[col], height / extent
+    elif key in ACTIVITIES:
+        row, col = divmod(ACTIVITIES.index(key), 4)
+        row += 2 * (level - 1)
+        sheet = atlas(directory / "silver-activities.png")
+        if sheet.size().toTuple() != (1254, 1254):
+            return None
+        y, bottom = (0, 318, 618, 937, 1254)[row:row+2]
+        x, right = (0, 343, 628, 936, 1254)[col:col+2]
+        image = sheet.copy(x, y, right-x, bottom-y)
+        center = (177, 141, 164, 151)[col]
+        feet = (303, 609, 927, 1245)[row] - y
+        scale = height / 305 * {"sit": .85, "peek": .68, "study": .85, "tea": .85}.get(key, 1.)
+    else:
+        return None
+    return Frame(image, (center, feet)), scale
+
+
+@lru_cache(maxsize=16)
+def pose_frame(directory, level, key, height):
+    if level <= 2 and directory.parent.name == "frost_dragon":
+        return silver_pose(directory, level, key, height)
+    group = SHEETS.get(key)
+    if group or directory.parent.name in FACES:
+        filename = f"{group}.json" if group else "layout.json"
         try:
             x, y, w, h, cx, feet, extent, width = layout(directory, filename)[str(level)][key]
         except (OSError, ValueError, KeyError, TypeError):
             return None
-        source = f"environment-{1 if level <= 3 else 4}.png" if key in ART else f"life-{level}.png"
+        source = f"{group}-{1 if level <= 3 else 4}.png" if group else f"life-{level}.png"
         sheet = atlas(directory / source)
         if sheet.isNull() or not sheet.hasAlphaChannel() or x+w > sheet.width() or y+h > sheet.height():
             return None
         image = sheet.copy(x, y, w, h)
-        scale = height * (.79 if key == "sleep" else 1.) / extent
+        scale = height * {"sleep":.79, "sit":.85, "peek":.68}.get(key, 1.) / extent
         return Frame(image, (cx, feet)), min(scale, 583 / width)
-    if key in SPECIAL:
-        first = 1 if level <= 3 else 4
-        sheet = atlas(path.with_name(f"star-{first}.png"))
-        if sheet.width() != 1536 or sheet.height() != 1024 or not sheet.hasAlphaChannel():
+    if key in SPECIAL + TOUCH:
+        if key in TOUCH:
+            first, top, bottom, centers, feet = TOUCH_ROWS[level]
+            sheet = atlas(directory / f"touch-{first}.png")
+            col = TOUCH.index(key)
+            center = centers[col] - col * 512
+            pivot = extent = feet[col] - top
+        else:
+            first, col, center, extent = STAR_COLUMNS[level]
+            sheet = atlas(directory / f"star-{first}.png")
+            split = 497 if first == 1 else 486
+            top, bottom = (split, 1024) if key == "hobby" else (0, split)
+            pivot = (1002 if top else 481) - top
+            if top and first == 4:
+                extent += 18
+        if sheet.size().toTuple() != (1536, 1024) or not sheet.hasAlphaChannel():
             return None
-        split = 497 if first == 1 else 486
-        top, bottom = (split, 1024) if key == "hobby" else (0, split)
-        center = (286, 767, 1245, 267, 758, 1273)[level-1]
-        x = 512 * (level - first)
-        feet = (1002 if top else 481) - top
-        extent = (425, 471, 478, 445, 465, 478)[level-1] + (18 if top and first == 4 else 0)
-        return Frame(sheet.copy(x, top, 512, bottom-top), (center-x, feet)), height / extent
-    if key in TOUCH:
-        sheet = atlas(path.with_name(f"touch-{level if level % 2 else level - 1}.png"))
-        if sheet.width() != 1536 or sheet.height() != 1024 or not sheet.hasAlphaChannel():
-            return None
-        col = TOUCH.index(key)
-        y, end, centers, feet = TOUCH_ROWS[level]
-        pivot = feet[col] - y
-        x = col * 512
-        frame = Frame(sheet.copy(x, y, 512, end - y), (centers[col] - x, pivot))
-        return frame, height / pivot
-    sheet = atlas(path)
-    if sheet.size().width() != 1254 or sheet.height() != 1254:
+        return Frame(sheet.copy(col * 512, top, 512, bottom-top), (center, pivot)), height / extent
+    sheet = atlas(directory / f"level-{level:02}.png")
+    if sheet.size().toTuple() != (1254, 1254):
         return None
-    cut, base, top, bottom, reach, *_ = LAYOUT[level]
+    cut, base, sleep_top, sleep_feet, stretch_feet = LAYOUT[level]
     x = 627 if key in ("read", "stretch") else 0
-    y = top if key == "sleep" else cut if key == "stretch" else 0
-    end = cut if y == 0 else 1254
-    pivot = (bottom if key == "sleep" else reach if key == "stretch" else base) - y
+    top, end, pivot = 0, cut, base
     scale = height / base
     if key == "sleep":
+        top, end, pivot = sleep_top, 1254, sleep_feet - sleep_top
         scale *= .78
-    if key == "stretch":
+    elif key == "stretch":
+        top, end, pivot = cut, 1254, stretch_feet - cut
         scale = min(scale, height * 1.045 / pivot)
-    return Frame(sheet.copy(x, y, 627, end - y), (313, pivot)), scale
+    return Frame(sheet.copy(x, top, 627, end - top), (313, pivot)), scale
 
 
 def swing_skirt(image, swing):
@@ -144,7 +184,7 @@ def flutter(image, level, touch, bands=WINGS):
 
 def tapping(image, level, phase, hands=None):
     # Warp only the two wrist patches. Displacement vanishes at their boundaries.
-    left, right, y = hands or LAYOUT[level][-3:]
+    left, right, y = hands or HANDS["chatgpt"][level-1]
     art = image.copy()
     p = QPainter(art)
     p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
@@ -165,83 +205,144 @@ def tapping(image, level, phase, hands=None):
     return art
 
 
+# Mouth centres and cover radii in hundredths of the hair radius,
+# relative to the eye midpoint. Closed smiles already in the art stay intact.
+MOUTHS = {
+    "deepseek": ((5,36,21,16), (6,37,21,16), (9,39,20,16), (12,40,22,17), (14,43,24,18), (11,47,24,19)),
+    "grok": ((5,36,23,19), (7,39,24,20), (11,41,24,20), (10,36,24,20), (15,39,25,21), (11,43,24,20)),
+    "gemini": ((6,35,19,16), (6,37,19,17), (11,39,21,17), (15,38,21,17), (10,42,22,18), (6,42,21,18)),
+    "chatgpt": (None, None, (4,37,10,7)),
+}
+
+
+def resting_smile(p, character, level, cx, cy, radius, joy):
+    mouths = MOUTHS.get(character, ())
+    if level > len(mouths) or mouths[level - 1] is None:
+        return
+    dx, dy, width, height = mouths[level - 1]
+    unit = radius / 100
+    p.save()
+    p.translate(cx + dx * unit, cy + dy * unit)
+    p.rotate(-3 if character == "chatgpt" else -14)
+    p.scale(width * unit, height * unit)
+    skin = QRadialGradient(0, 0, 1.28)
+    tone = "#ffe9ea" if character == "chatgpt" else "#fff6f2"
+    skin.setColorAt(.76, QColor(tone))
+    skin.setColorAt(1, QColor(255, 246, 242, 0))
+    p.setOpacity(1 - joy)
+    p.setPen(Qt.PenStyle.NoPen)
+    p.setBrush(skin)
+    p.drawEllipse(QPointF(), 1.28, 1.28)
+    smile = QPainterPath(QPointF(-.51, -.12))
+    smile.quadTo(0, .37, .51, -.15)
+    pen = QPen(QColor("#a45265"), max(.105, .9 / (height * unit)))
+    pen.setCapStyle(Qt.PenCapStyle.RoundCap)
+    p.strokePath(smile, pen)
+    p.restore()
+
+
 def expression(image, level, state, time):
+    young_silver = state.character == "chatgpt" and level <= 2
+    if young_silver and max(map(abs, (*state.head, *state.gaze, state.joy, state.lid))) < .001:
+        return image
     lx, ly, rx, ry, w, h, radius = eyes(state.character, level)
     art = image.copy()
     p = QPainter(art)
     p.setRenderHint(QPainter.RenderHint.Antialiasing)
+    p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
     gx, gy = state.gaze
-    for x, y, color in ((lx, ly, state.profile.iris[0]), (rx, ry, state.profile.iris[1])):
+    hx, hy = state.head
+    strength = .69 if young_silver else (1., .95, .85, .69, .56, .48)[level - 1]
+    dx = (.21 * gx - .09 * hx) * strength
+    dy = (.14 * gy - .06 * hy) * strength
+    resting_smile(p, state.character, level, (lx + rx) / 2, (ly + ry) / 2, radius, state.joy)
+    for x, y in ((lx, ly), (rx, ry)):
         p.save()
         p.translate(x, y)
-        p.rotate(-6 if x == lx else 4)
-        p.scale(w, h)
-        p.setPen(Qt.PenStyle.NoPen)
-        p.setBrush(QColor("#ffe5e9"))
-        p.drawEllipse(QRectF(-1.12, -1.26, 2.24, 2.52))
-        up = -.9 + state.lid * (1.36 - state.joy * .96)
-        down = 1.1 - state.lid * (.64 + state.joy * .96)
-        eye = QPainterPath(QPointF(-1, 0))
-        eye.cubicTo(-.78, up * 1.3, .78, up * 1.3, 1, 0)
-        rim = QPainterPath(eye)
-        eye.cubicTo(.78, down * 1.3, -.78, down * 1.3, -1, 0)
-        p.save()
-        p.setClipPath(eye)
-        p.fillPath(eye, QColor("#fffaff"))
-        iris = QLinearGradient(0, -1, 0, 1)
-        iris.setColorAt(0, QColor(color).darker(220))
-        iris.setColorAt(.52, QColor(color))
-        iris.setColorAt(1, QColor(color).lighter(165))
-        p.translate(.43 * gx, .39 * gy)
-        p.setBrush(iris)
-        p.drawEllipse(QRectF(-.57, -1.04, 1.14, 2.08))
-        p.setBrush(QColor("#45265f"))
-        p.drawEllipse(QRectF(-.23, -.59, .46, 1.12))
-        p.setBrush(Qt.GlobalColor.white)
-        p.drawEllipse(QRectF(-.4, -.53, .29, .45))
-        p.drawEllipse(QRectF(.22, .26, .16, .23))
-        p.restore()
-        p.strokePath(rim, QPen(QColor("#512a4a"), .22))
+        if (state.character, level) != ("grok", 6) and (abs(dx) + abs(dy) > .005):
+            p.save()
+            iris = QPainterPath()
+            iris.addEllipse(QPointF(), .82 * w, .83 * h)
+            p.setClipPath(iris)
+            p.drawPixmap(QRectF(-w, -h, 2*w, 2*h), image,
+                         QRectF(x-w-dx*w, y-h-dy*h, 2*w, 2*h))
+            p.restore()
+        if state.lid > .01:
+            p.rotate(-12 if state.character != "chatgpt" else -4)
+            p.scale(w, h)
+            p.setOpacity(state.lid)
+            p.setPen(Qt.PenStyle.NoPen)
+            p.setBrush(QColor("#ffe9e6"))
+            p.drawEllipse(QPointF(), 1.16, 1.3)
+            lash = QPainterPath(QPointF(-1, 0))
+            lash.quadTo(0, .76 - 1.52 * state.joy, 1, 0)
+            p.strokePath(lash, QPen(QColor("#512a4a"), .26))
         p.restore()
     if state.joy > .03:
         p.setOpacity(state.joy)
-        if level > 1 and state.character == "chatgpt":
-            mouth = QPointF((lx + rx) / 2, ly + h * 2.87)
-            p.setBrush(QColor("#ffe5e9"))
-            p.drawEllipse(mouth, .52 * w, .75 * h)
-            smile = QPainterPath(mouth + QPointF(-.39 * w, -.2 * h))
-            smile.quadTo(mouth + QPointF(0, .58 * h), mouth + QPointF(.39 * w, -.2 * h))
-            p.strokePath(smile, QPen(QColor("#a14b69"), .22 * h))
         p.setBrush(QColor(255, 121, 157, 95))
         for x in (lx - .6 * w, rx + .6 * w):
             p.drawEllipse(QPointF(x, ly + 1.5 * h), .62 * w, .49 * h)
     p.end()
-    # Shear the fringe and face locally, tapering to zero at the neck and crown.
-    # This keeps the gaze legible even at small desktop sizes.
-    offset = radius * (.105 * gx * (1 - state.joy) + .05 * state.joy * math.sin(time * 6))
-    nod = radius * (.055 * gy + .09 * state.joy)
-    if abs(offset) + abs(nod) > .3:
-        cx = (lx + rx) / 2
-        left, span = max(0, int(cx - radius * 1.47)), int(radius * 2.94)
-        top, bottom = max(0, int(ly - 1.49 * radius)), int(ly + .56 * radius)
-        patch = art.copy(left, top, span, bottom - top)
-        p = QPainter(art)
-        p.setCompositionMode(QPainter.CompositionMode.CompositionMode_Source)
-        p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
-        for row in range(top, bottom, 3):
-            rows = min(3, bottom - row)
-            t = (row - top) / (bottom - top)
-            weight = math.sin(t * math.pi) ** 1.5
-            # Hold the side locks in place, move the central features.
-            pivot = span / 2 + weight * offset
-            sy = row - top - weight * nod
-            for x, extent, sx in ((left, pivot, 0), (left + pivot, span - pivot, span / 2)):
-                p.drawPixmap(QRectF(x, row, extent, rows), patch, QRectF(sx, sy, span / 2, rows))
-        p.end()
+    hx, hy = hx * strength * .68, hy * strength * .51
+    return turn_head(art, (lx + rx) / 2, (ly + ry) / 2, radius,
+                     hx * (1 - state.joy) + .27 * state.joy * math.sin(time * 6),
+                     hy * (1 - state.joy) + .27 * strength * state.joy)
+
+
+def _fade(value):
+    t = min(1., max(0., value))
+    return t * t * (3 - 2 * t)
+
+
+@lru_cache(maxsize=32)
+def _rig(width, height, cx, cy, radius):
+    """Build a local inverse mesh. Shared vertices keep the hair and neck continuous."""
+    left = max(0, int(cx - 1.85 * radius))
+    top = max(0, int(cy - 2.18 * radius))
+    w = min(width, math.ceil(cx + 1.85 * radius)) - left
+    h = min(height, math.ceil(cy + 1.07 * radius)) - top
+    xs = [round(w * i / 16) for i in range(17)]
+    ys = [round(h * i / 16) for i in range(17)]
+    vertices, cells = [], []
+    for j, y in enumerate(ys):
+        for i, x in enumerate(xs):
+            u, v = (left + x - cx) / radius, (top + y - cy) / radius
+            # Pin shoulders, surrounding wings, halo and the outer image edges.
+            weight = (_fade((1.85 - abs(u)) / 1.02) * _fade((v + 2.18) / 1.2)
+                      * _fade((1.07 - v) / .88) * _fade(min(x, w-x, y, h-y) / (.35 * radius)))
+            face = math.exp(-1.45 * (u*u + v*v))
+            # Lean about the neck, with a little extra yaw across the facial plane.
+            k = weight * radius
+            vertices.append((x, y, k * (.088 + .105 * (.56 - v) + .08 * face),
+                             k * .105 * u, k * (.123 + .061 * face)))
+            if i and j:
+                cells.append(((xs[i-1], ys[j-1], x, y), len(vertices)-1))
+    return (left, top, w, h), vertices, cells
+
+
+def turn_head(art, cx, cy, radius, yaw, pitch):
+    if abs(yaw) + abs(pitch) < .008:
+        return art
+    (x, y, w, h), vertices, cells = _rig(art.width(), art.height(), cx, cy, radius)
+    points = [(u - yaw * dx, v - yaw * roll - pitch * dy)
+              for u, v, dx, roll, dy in vertices]
+    mesh = [(rect, points[n-18] + points[n-1] + points[n] + points[n-17])
+            for rect, n in cells]
+    # Resample premultiplied colours so transparent hair edges don't acquire halos.
+    fmt = QImage.Format.Format_RGBA8888_Premultiplied
+    patch = art.copy(x, y, w, h).toImage().convertToFormat(fmt)
+    src = Image.frombytes("RGBa", (w, h), bytes(patch.constBits()))
+    data = src.transform((w, h), Image.Transform.MESH, mesh, Image.Resampling.BILINEAR).tobytes()
+    painter = QPainter(art)
+    painter.setCompositionMode(QPainter.CompositionMode.CompositionMode_Source)
+    painter.drawImage(x, y, QImage(data, w, h, w * 4, fmt))
+    painter.end()
     return art
 
 
 HANDS = {
+    "chatgpt": ((161,226,227),(165,208,210),(297,360,292),(295,348,243),(283,343,256),(293,335,280)),
     "claude": ((170,239,237),(183,258,214),(187,234,178),(192,238,170),(181,234,173),(175,234,181)),
     "grok": ((180,265,264),(197,245,222),(198,260,216),(188,245,186),(193,255,195),(183,243,175)),
     "deepseek": ((182,257,270),(180,243,235),(181,236,213),(185,239,192),(194,248,182),(196,238,186)),
@@ -361,6 +462,24 @@ def activity_fx(p, rect, state, time):
 
 def accents(p, rect, state, time, particles=True):
     p.save()
+    if particles and state.pose in ("study","tea"):
+        color = QColor(state.profile.accent)
+        for i in range(3):
+            t = (time*.65 + i/3)%1
+            p.setOpacity(state.mix * .82 * math.sin(math.pi*t))
+            p.setPen(QPen(color,1.6))
+            if state.pose == "tea":
+                x = rect.center().x()+(i-1)*6
+                y = rect.center().y()-rect.height()*.06-t*24
+                path = QPainterPath(QPointF(x,y))
+                path.cubicTo(x+5,y-5,x-5,y-8,x,y-13)
+                p.drawPath(path)
+            else:
+                x = rect.center().x()+rect.width()*(.29+.045*i)
+                y = rect.center().y()+rect.height()*(.08-.21*t)
+                p.drawLine(QPointF(x-2,y),QPointF(x+2,y))
+                p.drawLine(QPointF(x,y-3),QPointF(x,y+3))
+        p.setOpacity(1.)
     if state.pose in SPECIAL and particles:
         activity_fx(p, rect, state, time)
     sleeping = state.pose == "sleep"

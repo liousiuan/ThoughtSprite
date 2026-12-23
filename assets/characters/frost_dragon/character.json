@@ -5,18 +5,18 @@
     {
       "level": 1,
       "name": "萌芽",
-      "image": "level-01.png",
+      "image": "silver-1.png",
       "pivot": [
-        120,
-        323
+        125,
+        324
       ]
     },
     {
       "level": 2,
       "name": "初识",
-      "image": "level-02.png",
+      "image": "silver-2.png",
       "pivot": [
-        139,
+        143,
         396
       ]
     },

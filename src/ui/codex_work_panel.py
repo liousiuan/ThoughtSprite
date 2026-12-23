@@ -21,6 +21,7 @@ class CodexCardItem:
     title: str
     progress: str = ""
     thread: str = ""
+    response: str = ""
 
     def markup(self):
         title = escape(self.title)
@@ -64,6 +65,7 @@ class CodexWorkPanel(QObject):
     def __init__(self, overlay):
         super().__init__(overlay)
         self.overlay = overlay
+        self.dialogue_panel = None
         self.panel = CodexNoticePanel(overlay)
         self.panel.clicked.connect(self.open_notice)
         self.progress_panel = AwakeningPanel(overlay, title="Codex 当前任务", scrollable=True)
@@ -80,6 +82,7 @@ class CodexWorkPanel(QObject):
         self.notice_layout = None
         self.hover_since = None
         self.hover_until = 0.
+        self.empty_card_after = 0.
         self.last_card = None
         self.timer = QTimer(self, interval=125)
         self.timer.timeout.connect(self.update)
@@ -128,6 +131,13 @@ class CodexWorkPanel(QObject):
     def hide_progress(self):
         self.progress_panel.hide()
         self.last_card = None
+
+    def defer_empty_card(self, until):
+        # A touch may keep the pointer on the sprite. Only defer the empty
+        # hover placeholder; real tasks and completion notices always win.
+        if self.status and not self.status[1]:
+            self.empty_card_after = until
+            self.hide_progress()
 
     def hide_notice(self, now):
         if self.notice_shown is not None:
@@ -193,28 +203,40 @@ class CodexWorkPanel(QObject):
         area = screen.availableGeometry()
         anchor = anchor.adjusted(-4, -8, 4, 8)
         layout = overlay.geometry(), area, overlay.stage.registry, overlay.stage.level
+        avoid = []
+        if self.dialogue_panel and self.dialogue_panel.isVisible():
+            avoid.append(self.dialogue_panel.geometry().adjusted(-6, -6, 6, 6))
+        if overlay.bubble.isVisible():
+            avoid.append(overlay.bubble.geometry().translated(overlay.mapToGlobal(overlay.rect().topLeft())))
+        layout = (*layout, avoid)
         if self.notice:
             self.hide_progress()
             if now >= self.next_notice_at and layout != self.notice_layout:
                 heading, item = self.notice
                 linked = bool(THREAD_ID.fullmatch(item.thread))
-                lines = (item.title, "点击查看对话 ↗") if linked else (item.title,)
+                lines = (item.title,)
+                if item.response and overlay.settings["dialogue"]:
+                    lines += (item.response,)
+                if linked:
+                    lines += ("点击查看对话 ↗",)
                 cursor = Qt.CursorShape.PointingHandCursor if linked else Qt.CursorShape.ArrowCursor
                 self.panel.setCursor(cursor)
-                if not self.panel.present(anchor, area, heading, lines):
+                if not self.panel.present(anchor, area, heading, lines, below=True, avoid=avoid):
                     self.hide_notice(now)
                 elif self.notice_shown is None:
                     self.notice_shown = now
                 self.notice_layout = layout
             return
-        if self.hover_since is None or now - self.hover_since < .35:
+        if (self.hover_since is None or now - self.hover_since < .35
+                or (not self.status[1] and now < self.empty_card_after)):
             self.hide_progress()
             return
         display = self.status, layout
         if display != self.last_card:
             fresh = not self.progress_panel.isVisible()
             heading, items = self.status
-            shown = self.progress_panel.present(anchor, area, heading, tuple(item.markup() for item in items))
+            shown = self.progress_panel.present(anchor, area, heading, tuple(item.markup() for item in items),
+                                                below=True, avoid=avoid)
             if fresh and shown:
                 self.progress_panel.scroll.verticalScrollBar().setValue(0)
             self.last_card = display

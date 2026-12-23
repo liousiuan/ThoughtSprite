@@ -1,7 +1,7 @@
 """A compact, non-activating companion to the hovering sprite."""
 
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QFrame, QLabel, QScrollArea, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QFrame, QLabel, QScrollArea, QSizePolicy, QVBoxLayout, QWidget
 
 from src.ui.desktop_cleanup import adjacent_position
 
@@ -33,6 +33,7 @@ class AwakeningPanel(QWidget):
             self.heading.setWordWrap(True)
             self.details.setAlignment(Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignLeft)
             self.scroll = QScrollArea(widgetResizable=True, frameShape=QFrame.Shape.NoFrame)
+            self.scroll.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Ignored)
             self.scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
             self.scroll.viewport().setStyleSheet("background: transparent;")
             self.scroll.setWidget(self.details)
@@ -44,7 +45,7 @@ class AwakeningPanel(QWidget):
         layout.setContentsMargins(0, 0, 0, 0)
         layout.addWidget(panel)
 
-    def present(self, anchor, area, heading, lines):
+    def present(self, anchor, area, heading, lines, *, below=False, avoid=()):
         self.heading.setText(heading)
         separator = "\n\n" if self.scroll else "\n"
         if self.details.textFormat() == Qt.TextFormat.RichText:
@@ -54,7 +55,7 @@ class AwakeningPanel(QWidget):
             self.details.setText(body)
         work = area.adjusted(6, 6, -6, -6)
         for width in (318, 258, 196) if self.scroll else (258, 196):
-            width = min(width, area.width())
+            width = min(width, work.width())
             self.ensurePolished()
             text_width = max(1, width - 28)
             text_height = self.details.heightForWidth(text_width)
@@ -65,13 +66,16 @@ class AwakeningPanel(QWidget):
                 vertical = max(anchor.top() - work.top(), work.bottom() - anchor.bottom()) - 12
                 # Shorten the viewport when the full list cannot fit beside the avatar.
                 limit = work.height() if width <= side else vertical
+                space = work.bottom() - anchor.bottom() - 12
+                if below and space >= overhead + min(text_height, 38):
+                    limit = space
                 if limit < min(overhead + text_height, overhead + 38):
                     continue
                 height = min(overhead + text_height, limit)
             else:
                 height = 31 + self.heading.sizeHint().height() + text_height
             self.setFixedSize(width, height)
-            point = adjacent_position(anchor, area, self.size())
+            point = adjacent_position(anchor, area, self.size(), below=below, avoid=avoid)
             if point is not None:
                 self.move(point)
                 self.show()

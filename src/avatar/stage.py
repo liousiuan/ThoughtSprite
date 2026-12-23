@@ -13,12 +13,13 @@ from PySide6.QtWidgets import QWidget
 from PySide6.QtGui import QCursor
 from src.avatar.companion import Companion
 from src.avatar.companion_art import (
-    POSES, accents, animate_activity, cushion, eyes, expression, flutter, hands_for,
+    ALL_POSES, DAILY, TRAVEL, accents, animate_activity, cushion, eyes, expression, flutter, hands_for,
     pose_frame, swing_skirt, tapping,
 )
 from src.avatar.touch import region, WINGS
 from src.avatar.personality import EDGES, SPECIAL
 from src.avatar.ambience import ART, LABELS, paint_cue
+from src.services.focus import ART as FOCUS
 
 from src.avatar.awakening_visuals import (
     airborne_art, idle_art, paint_awakening, paint_head_orbit, paint_idle, posed_wings, resting_wings, visual_frame,
@@ -50,6 +51,7 @@ def frame_weights(timeline, progress, fade):
 
 class AvatarStage(QWidget):
     activity_changed = Signal()
+    petted = Signal()
 
     def __init__(self, registry, settings, parent=None, sky=False):
         super().__init__(parent)
@@ -60,6 +62,12 @@ class AvatarStage(QWidget):
         self.ascending = True
         self.started = monotonic()
         self.companion = None
+        self.trip = None
+        self.focus = None
+        self.reverse = False
+        self.trip_start = 0.
+        self.last_trip = None
+        self.last_reverse = False
         self.transition = QPropertyAnimation(self, b"progress", self)
         self.transition.setEasingCurve(QEasingCurve.Type.InOutCubic)
         self.transition.finished.connect(self.previous.clear)
@@ -156,15 +164,19 @@ class AvatarStage(QWidget):
             face = (self.anchor().x() + ((lx + rx) / 2 - form.pivot[0]) * s,
                     self.anchor().y() + ((ly + ry) / 2 - form.pivot[1]) * s,
                     max(14., radius * s))
-            touch = (self.settings["interactive"] and not self.settings["editing"] and self.settings["touch"]
+            touch = (not self.trip and self.settings["interactive"] and not self.settings["editing"] and self.settings["touch"]
                      and getattr(self.window(), "drag", None) is None)
             now = monotonic()
             available = (touch and not self.companion.pose and not self.thinking
                          and self.reaction.state() != QAbstractAnimation.State.Running)
             self.companion.touch.hover(self.touch_zone(pos) if available else None, now)
+            petting = self.companion.pet_until > now
             self.companion.step(now, idle_seconds(), (pos.x(), pos.y()), face,
                                 self.thinking, self.settings["sync_typing"], self.settings["auto_sleep"],
-                                touch, self.settings["personality"])
+                                touch, self.settings["personality"],
+                                self.focus.phase if self.focus and not self.focus.paused else None)
+            if not petting and self.companion.pet_until > now:
+                self.petted.emit()
         self.update()
 
     def update_ambient(self):
@@ -265,7 +277,7 @@ class AvatarStage(QWidget):
         anchor = self.anchor()
         reacting = self.reaction.state() == QAbstractAnimation.State.Running
         burst = math.sin(math.pi * self.progress) if self.previous else 0.0
-        if (self.level >= 4 and idle) or burst or self.sky:
+        if not self.trip and ((self.level >= 4 and idle) or burst or self.sky):
             radius = max(1, min(width, height) * (0.4 + 0.12 * burst * (1 if self.ascending else -1)))
             center = QPointF(anchor.x(), anchor.y() - radius * .72)
             glow = QRadialGradient(center, radius)
@@ -277,6 +289,16 @@ class AvatarStage(QWidget):
         if awakening is not None:
             paint_awakening(painter, anchor, width, height, awakening, intensity, foreground=False, detail=detail)
         sprites = list(self.sprite_frames(clock))
+        if self.trip == "sit" and self.companion:
+            bounds = sprites[-1][1]
+            y = bounds.bottom() - bounds.height()*.30
+            length = min(bounds.width()*.66, width*.41)
+            gradient = QLinearGradient(width/2-length, y, width/2+length, y)
+            color = QColor(self.companion.profile.accent)
+            for stop, alpha in ((0.,0),(.25,180),(.5,240),(.75,180),(1.,0)):
+                color.setAlpha(alpha)
+                gradient.setColorAt(stop,color)
+            painter.fillRect(QRectF(width/2-length,y,length*2,2.5),gradient)
         # Blend evolving forms and adjacent pose frames together on their own layer.
         if len(sprites) > 1:
             layer = QPixmap(self.size() * self.devicePixelRatioF())
@@ -292,6 +314,9 @@ class AvatarStage(QWidget):
             self.paint_frames(painter, sprites)
 
         painter.setOpacity(1.0)
+        if self.trip and not awakening:
+            painter.end()
+            return
         if awakening is not None:
             paint_awakening(painter, anchor, width, height, awakening, intensity, foreground=True, detail=detail)
         elif particles:
@@ -300,7 +325,7 @@ class AvatarStage(QWidget):
             if idle and not reacting and not self.sky:
                 paint_idle(painter, anchor, width, height, clock, intensity)
         living = self.companion if not reacting and not self.previous else None
-        special = living and living.pose in POSES + SPECIAL + ART
+        special = living and living.pose in DAILY + FOCUS
         if living:
             accents(painter, self.art_bounds(sprites), living, elapsed, particles)
             paint_cue(painter, self.art_bounds(sprites), living, elapsed, particles)
@@ -336,6 +361,41 @@ class AvatarStage(QWidget):
             self.paint_gesture(painter, bounds, gesture, value if not self.settings["low_power"] or reacting else 0., opacity)
         elif reacting:
             self.paint_reaction(painter, anchor, height, self.reaction.currentValue())
+        if self.focus and not awakening and not (living and living.ambience.demo):
+            self.paint_focus(painter, anchor, elapsed)
+
+    def paint_focus(self, p, anchor, elapsed):
+        c = self.focus
+        p.save()
+        color = QColor("#94ead7" if c.phase == "tea" else "#ffe2a2" if c.phase == "trophy" else "#cbb5ff")
+        if c.paused:
+            color = QColor("#c4c9db")
+        width = min(178.,self.width()*.78)
+        ring = QRectF(anchor.x()-width/2,anchor.y()-8,width,16)
+        p.setPen(QPen(QColor(55,40,96,175),3))
+        p.drawEllipse(ring)
+        p.setPen(QPen(color,2))
+        p.drawArc(ring,90*16,-round(5760*c.left/c.total))
+        if c.phase == "trophy" and self.settings["particles"] and not self.settings["low_power"]:
+            for i in range(12):
+                t = (elapsed*.55+i*.21)%1
+                p.setOpacity(math.sin(t*math.pi))
+                x = anchor.x() + (-1 if i%2 else 1)*width*(.2+.22*t)
+                y = anchor.y()-t*self.height()*.55
+                p.drawLine(QPointF(x-3,y),QPointF(x+3,y))
+                p.drawLine(QPointF(x,y-4),QPointF(x,y+4))
+        p.setOpacity(1.)
+        font = p.font()
+        font.setPixelSize(12)
+        font.setBold(True)
+        p.setFont(font)
+        box = QRectF(anchor.x()-57,self.height()-23,114,22)
+        p.setBrush(QColor(25,21,52,244))
+        p.setPen(Qt.PenStyle.NoPen)
+        p.drawRoundedRect(box,11,11)
+        p.setPen(color)
+        p.drawText(box,Qt.AlignmentFlag.AlignCenter,c.caption)
+        p.restore()
 
     def anchor(self):
         return QPointF(self.width() / 2, self.height() * (0.84 if self.sky else 0.865))
@@ -350,9 +410,21 @@ class AvatarStage(QWidget):
         tallest_pivot = max(self.registry[level].pivot[1] for level in self.weights())
         return max(0., self.anchor().y() - tallest_pivot * self.sprite_scale())
 
+    def set_trip(self, pose, reverse=False):
+        if (pose, reverse) != (self.trip, self.reverse):
+            self.last_trip, self.last_reverse = self.trip, self.reverse
+            self.trip, self.reverse = pose, reverse
+            self.trip_start = monotonic()
+
     def current_pose(self):
         if self._awakening is not None:
             return self._awakening.poses(), -self._awakening.sink
+        if self.trip and self.companion:
+            t = (monotonic()-self.trip_start)/.19
+            if t < 1 and self.last_trip != self.trip:
+                t = t*t*(3-2*t)
+                return ((self.last_trip,1-t),(self.trip,t)),0.
+            return ((self.trip, 1.),), 0.
         if self.reaction.state() == QAbstractAnimation.State.Running:
             progress = self.reaction.currentValue()
             if self.action == "jump":
@@ -386,14 +458,33 @@ class AvatarStage(QWidget):
             if self.companion and not reacting and self.companion.pose is None:
                 hover += self.companion.ambience.beat * self.height() * .024
             for key, opacity in pose:
-                if key in POSES + SPECIAL + ART and self.companion:
-                    path = self.registry.companion_dir / f"level-{level:02}.png"
-                    custom = pose_frame(path, level, key, form.pivot[1])
+                if key in ALL_POSES and self.companion:
+                    if key == "carry" and self.companion.touch.action == "carry" and self.settings["physics"]:
+                        key = "lift"
+                    custom = pose_frame(self.registry.companion_dir, level, key, form.pivot[1])
                     if custom:
                         frame, ratio = custom
                         size = ratio * factor
                         top = anchor.y() - frame.pivot[1] * size - hover - lift * self.height()
                         image = frame.image
+                        if key in TRAVEL:
+                            size = min(size, (self.width()-6)/image.width())
+                            if key == "sit":
+                                top = self.height()-frame.pivot[1]*size-2
+                                image = swing_skirt(image, .16*math.sin(clock*3))
+                            elif key == "lift":
+                                image = swing_skirt(image, self.companion.touch.swing if not self.trip else .24*math.sin(clock*4))
+                            elif key == "travel":
+                                image = swing_skirt(image, .11*math.sin(clock*5))
+                            left = anchor.x()-image.width()*size/2
+                            if key == "peek":
+                                left = -image.width()*size*(.11+.06*math.sin(clock*2.7))
+                            if self.trip and (self.reverse if key == self.trip else self.last_reverse):
+                                from PySide6.QtGui import QTransform
+                                image = image.transformed(QTransform().scale(-1, 1))
+                                left = self.width()-left-image.width()*size
+                            yield image, QRectF(left,top,image.width()*size,image.height()*size),weight*opacity
+                            continue
                         if key == "typing" and clock:
                             image = tapping(image, level, self.companion.phase, hands_for(self.registry.character, level))
                         elif key == "carry" and clock:

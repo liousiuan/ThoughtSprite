@@ -1,88 +1,88 @@
 {
   "levels": {
     "1": {
-      "image": "level-01.png",
+      "image": "../motion/silver-1.png",
       "poses": {
         "think": {
           "rect": [
-            0,
-            0,
-            215,
-            324
+            350,
+            690,
+            350,
+            360
           ],
           "pivot": [
-            114,
-            323
+            186,
+            337
           ]
         },
         "wave": {
           "rect": [
-            217,
-            0,
-            213,
-            321
+            700,
+            690,
+            350,
+            360
           ],
           "pivot": [
-            111,
-            323
+            184,
+            337
           ]
         },
         "cheer": {
           "rect": [
-            432,
-            0,
-            249,
-            326
+            1050,
+            690,
+            350,
+            360
           ],
           "pivot": [
-            128,
-            323
+            183,
+            337
           ]
         }
       },
-      "source_sha256": "92f5aa0fe672fccd6006fafb8359bd9983ef27b8d19f59daa6866dc422977c79"
+      "source_sha256": "f62f76d7c9631422fabf36e549b74f3a2e154b372de9f42637a2b656dfd289b8"
     },
     "2": {
-      "image": "level-02.png",
+      "image": "../motion/silver-2.png",
       "poses": {
         "think": {
           "rect": [
-            0,
-            0,
-            271,
-            397
+            436,
+            860,
+            436,
+            448
           ],
           "pivot": [
-            138,
-            396
+            218,
+            415
           ]
         },
         "wave": {
           "rect": [
-            273,
-            0,
-            277,
-            400
+            872,
+            860,
+            436,
+            448
           ],
           "pivot": [
-            142,
-            396
+            219,
+            415
           ]
         },
         "cheer": {
           "rect": [
-            552,
-            0,
-            294,
-            400
+            1308,
+            860,
+            436,
+            448
           ],
           "pivot": [
-            154,
-            396
+            224,
+            415
           ]
         }
       },
-      "source_sha256": "f9a019ebabd0c66d82d8d62e85edcd7b945dfc3d917bc58a2fe8511618fda2d7"
+      "source_sha256": "65c4df2d2e5389c14093111d90a97385c8c5855086ed6af8f6fa9abbe783c807"
     },
     "3": {
       "image": "level-03.png",

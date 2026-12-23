@@ -2,7 +2,7 @@
 import math
 
 # Left edge of wing root, vertical extent, in the six original sprite images.
-WINGS = ((70, 176, 225), (84, 202, 251), (85, 162, 223),
+WINGS = ((66, 176, 225), (71, 178, 249), (85, 162, 223),
          (103, 118, 246), (141, 133, 373), (163, 85, 343))
 
 

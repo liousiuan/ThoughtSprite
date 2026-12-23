@@ -16,13 +16,15 @@ from src.services.companion_input import keyboard_notifications
 from src.ui.ascent_trail import AscentTrail
 from src.ui.awakening_panel import AwakeningPanel
 from src.ui.codex_work_panel import CodexWorkPanel
+from src.ui.desktop_cleanup import adjacent_position
+from src.ui.exploration import Exploration
 
 SET_LONG = "SetWindowLongPtrW" if ct.sizeof(ct.c_void_p) == 8 else "SetWindowLongW"
 set_long = api(USER, SET_LONG, ct.c_ssize_t, wt.HWND, ct.c_int, ct.c_ssize_t)
 set_position = api(USER, "SetWindowPos", wt.BOOL, wt.HWND, wt.HWND, ct.c_int, ct.c_int, ct.c_int, ct.c_int, wt.UINT)
 
 
-def bounded_layout(client, work, size, anchor, offset):
+def layout_origin(client, work, size, anchor):
     width, height = size
     left, top, right, bottom = client
     x = right - width - 12
@@ -31,6 +33,13 @@ def bounded_layout(client, work, size, anchor, offset):
     elif anchor == "left":
         x = left - width - 8 if left - width - 8 >= work[0] else left + 12
     y = bottom - height - 12
+    return QPoint(x, y)
+
+
+def bounded_layout(client, work, size, anchor, offset):
+    width, height = size
+    point = layout_origin(client, work, size, anchor)
+    x, y = point.x(), point.y()
     x = max(work[0], min(work[2] - width, x + offset[0]))
     y = max(work[1], min(work[3] - height, y + offset[1]))
     return int(x), int(y)
@@ -50,6 +59,7 @@ def ease(t):
 
 
 class AvatarOverlay(QWidget):
+    touch_response = Signal(str)
     resumed = Signal()
     cleanup_requested = Signal()
     dismissed = Signal()
@@ -110,10 +120,18 @@ class AvatarOverlay(QWidget):
         self.bubble_timer = QTimer(self, singleShot=True)
         self.bubble_timer.timeout.connect(self.bubble.hide)
         self.actions = QMenu(self)
+        self.actions.setWindowFlag(Qt.WindowType.WindowStaysOnTopHint)
+        self.actions.setStyleSheet("""
+            QMenu { background: #1c1e3a; border: 1px solid #494769; padding: 5px; }
+            QMenu::item { padding: 7px 30px 7px 20px; border-radius: 5px; }
+            QMenu::item:selected { background: #484072; color: #fff; }
+            QMenu::separator { height: 1px; margin: 5px 10px; background: #39395a; }
+        """)
+        self.activity_separator = self.actions.addSeparator()
+        reactions = self.actions.addMenu("表演动作")
         for action, title in REACTION_LABELS.items():
-            self.actions.addAction(title, lambda _checked=False, animation=action: self.stage.play_reaction(animation))
-        self.actions.addSeparator()
-        self.demos = self.actions.addMenu("灵动陪伴 · 体验")
+            reactions.addAction(title, lambda _checked=False, animation=action: self.stage.play_reaction(animation))
+        self.demos = self.actions.addMenu("日常互动")
         for pose, label in (("typing", "敲键盘"), ("read", "阅读"), ("sleep", "抱枕入睡 → 伸懒腰"),
                             ("pout", "鼓腮抱臂"), ("carry", "被拎起来"), ("heart", "双手比心"), ("right", "触翼")):
             self.demos.addAction(label, lambda checked=False, key=pose: self.stage.preview_companion(key))
@@ -122,16 +140,19 @@ class AvatarOverlay(QWidget):
         self.special_demos = [self.demos.addAction(key, lambda checked=False, name=key: self.stage.preview_companion(name))
                               for key in SPECIAL]
         self.actions.aboutToShow.connect(self.sync_demos)
-        self.env_menu = self.actions.addMenu("环境感知 · 体验")
+        self.env_menu = self.actions.addMenu("环境感知")
         for name, title in LABELS.items():
             self.env_menu.addAction(title, lambda checked=False, key=name: self.stage.preview_companion(key))
-        self.actions.addAction("星翼觉醒 · 一键加速", self.begin_awakening)
-        light_mode = self.actions.addAction("轻量模式")
+        self.codex_panel = CodexWorkPanel(self)
+        self.exploration = Exploration(self)
+        self.actions.addSeparator()
+        self.actions.addAction("星翼觉醒 · 加速", self.begin_awakening)
+        tools = self.actions.addMenu("桌面工具")
+        light_mode = tools.addAction("轻量模式")
         light_mode.setCheckable(True)
         light_mode.toggled.connect(lambda checked: self.settings.set("low_power", checked))
         self.actions.aboutToShow.connect(lambda: light_mode.setChecked(self.settings["low_power"]))
-        self.actions.addAction("清理桌面文件…").triggered.connect(lambda: self.cleanup_requested.emit())
-        self.codex_panel = CodexWorkPanel(self)
+        tools.addAction("清理桌面文件…").triggered.connect(lambda: self.cleanup_requested.emit())
 
     def sync_demos(self):
         actor = self.stage.companion
@@ -190,7 +211,7 @@ class AvatarOverlay(QWidget):
         if self.settings["editing"]:
             tags.append("拖动 · 滚轮缩放")
         self.caption.setText("  ·  ".join(tags))
-        self.caption.setVisible(bool(tags))
+        self.caption.setVisible(bool(tags) and self.exploration.phase != "out")
 
     def follow(self, target, *, locked=False, background=False):
         self.followed_target = target
@@ -246,9 +267,12 @@ class AvatarOverlay(QWidget):
         width = min(round(height * .83), available[2] - available[0])
         offset = self.settings["offset_x"], self.settings["offset_y"]
         location = bounded_layout(anchor_rect, available, (width, height), self.settings["anchor"], offset)
+        # Retain the unclamped anchor for saving a rebound after dragging past a screen edge.
+        self.exploration.origin = layout_origin(anchor_rect, available, (width,height), self.settings["anchor"])
         if self.windowHandle() and self.windowHandle().screen() != screen:
             self.windowHandle().setScreen(screen)
-        geometry = QRect(*location, width, height)
+        geometry = self.exploration.layout(QRect(*location, width, height), QRect(
+            available[0], available[1], available[2]-available[0], available[3]-available[1]))
         if self.isMinimized():
             self.setWindowState(Qt.WindowState.WindowNoState)
         if self.geometry() != geometry:
@@ -293,6 +317,10 @@ class AvatarOverlay(QWidget):
             if self.awakening.busy:
                 event.accept()
                 return
+            if self.exploration.phase == "coast":
+                self.exploration.pin()
+            self.exploration.sample = None
+            self.exploration.track(event.globalPosition())
             self.drag = (event.globalPosition(), self.settings["offset_x"], self.settings["offset_y"])
             self.dragging = False
             self.pressed_at = monotonic()
@@ -313,6 +341,11 @@ class AvatarOverlay(QWidget):
         if not self.dragging and delta.manhattanLength() < self.app.startDragDistance():
             return
         first_move = not self.dragging
+        if first_move and self.exploration.phase:
+            self.exploration.pin()
+            x,y = self.settings["offset_x"], self.settings["offset_y"]
+            self.drag = start,x,y
+        self.exploration.track(position)
         self.dragging = True
         if self.touch_press and self.awakening.phase == AwakeningPhase.CHARGING:
             self.awakening.reset()
@@ -350,6 +383,8 @@ class AvatarOverlay(QWidget):
                 touch = self.stage.companion.touch
                 if not touch.tap(self.touch_press, monotonic(), self.double_press):
                     self.tap_delay.start(min(260, self.app.doubleClickInterval()))
+                elif touch.action:
+                    self.touch_response.emit(touch.action)
             tap = False
         self.touch_press = None
         self.double_press = False
@@ -359,11 +394,14 @@ class AvatarOverlay(QWidget):
         if tap and not wait_for_return and self.awakening.phase == AwakeningPhase.IDLE:
             self.play_tap()
         self.drag = None
+        if self.dragging:
+            self.exploration.release()
         self.dragging = False
         self.setCursor(Qt.CursorShape.OpenHandCursor)
         event.accept()
 
     def hideEvent(self, event):
+        self.exploration.finish()
         self.cancel_touch()
         self.drag = None
         self.dragging = False
@@ -498,7 +536,12 @@ class AvatarOverlay(QWidget):
 
     def contextMenuEvent(self, event):
         if self.settings["interactive"] and not self.awakening.busy:
-            self.actions.popup(event.globalPos())
+            self.sync_demos()
+            anchor = self.stage.avatar_rect().toAlignedRect()
+            anchor.moveTopLeft(self.stage.mapToGlobal(anchor.topLeft()))
+            screen = self.app.screenAt(event.globalPos()) or self.screen()
+            point = adjacent_position(anchor, screen.availableGeometry(), self.actions.sizeHint())
+            self.actions.popup(point if point is not None else event.globalPos())
             event.accept()
             return
         super().contextMenuEvent(event)
